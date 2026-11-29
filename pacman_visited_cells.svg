@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="580" viewBox="0 0 960 580">
+<rect width="100%" height="100%" fill="#05060f"/>
+<style>text{font-family:Consolas,Menlo,monospace;fill:#f5f5f5}.muted{fill:#b7b7b7}.grid{stroke:#23263a;stroke-width:1}.axis{stroke:#315eff;stroke-width:2}</style>
+<text x="435" y="38" text-anchor="middle" font-size="22" font-weight="bold" fill="#FFDD37">Start to goal: Input Size vs. Visited Cells</text>
+<text x="435" y="62" text-anchor="middle" font-size="12" class="muted">Average of 5 measured runs after warm-up; same seeded map per size.</text>
+<line class="grid" x1="100" y1="495" x2="770" y2="495"/>
+<text x="90" y="499" text-anchor="end" font-size="12" class="muted">0</text>
+<line class="grid" x1="100" y1="412" x2="770" y2="412"/>
+<text x="90" y="416" text-anchor="end" font-size="12" class="muted">282</text>
+<line class="grid" x1="100" y1="329" x2="770" y2="329"/>
+<text x="90" y="333" text-anchor="end" font-size="12" class="muted">565</text>
+<line class="grid" x1="100" y1="246" x2="770" y2="246"/>
+<text x="90" y="250" text-anchor="end" font-size="12" class="muted">847</text>
+<line class="grid" x1="100" y1="163" x2="770" y2="163"/>
+<text x="90" y="167" text-anchor="end" font-size="12" class="muted">1130</text>
+<line class="grid" x1="100" y1="80" x2="770" y2="80"/>
+<text x="90" y="84" text-anchor="end" font-size="12" class="muted">1412</text>
+<line class="axis" x1="100" y1="80" x2="100" y2="495"/>
+<line class="axis" x1="100" y1="495" x2="770" y2="495"/>
+<text x="100" y="520" text-anchor="middle" font-size="13">5</text>
+<text x="174" y="520" text-anchor="middle" font-size="13">10</text>
+<text x="323" y="520" text-anchor="middle" font-size="13">20</text>
+<text x="472" y="520" text-anchor="middle" font-size="13">30</text>
+<text x="770" y="520" text-anchor="middle" font-size="13">50</text>
+<text x="435" y="558" text-anchor="middle" font-size="15">Map Size (N for an N x N map)</text>
+<text x="24" y="287" text-anchor="middle" font-size="15" transform="rotate(-90 24 287)">Average cells expanded</text>
+<polyline fill="none" stroke="#6DDCEC" stroke-width="3" points="100,494 174,485 323,444 472,369 770,134"/>
+<circle cx="100" cy="494" r="5" fill="#05060f" stroke="#6DDCEC" stroke-width="3"/>
+<circle cx="174" cy="485" r="5" fill="#05060f" stroke="#6DDCEC" stroke-width="3"/>
+<circle cx="323" cy="444" r="5" fill="#05060f" stroke="#6DDCEC" stroke-width="3"/>
+<circle cx="472" cy="369" r="5" fill="#05060f" stroke="#6DDCEC" stroke-width="3"/>
+<circle cx="770" cy="134" r="5" fill="#05060f" stroke="#6DDCEC" stroke-width="3"/>
+<line x1="794" y1="90" x2="824" y2="90" stroke="#6DDCEC" stroke-width="3"/>
+<text x="832" y="95" font-size="14">BFS</text>
+<polyline fill="none" stroke="#FFDD37" stroke-width="3" points="100,494 174,491 323,477 472,468 770,362"/>
+<circle cx="100" cy="494" r="5" fill="#05060f" stroke="#FFDD37" stroke-width="3"/>
+<circle cx="174" cy="491" r="5" fill="#05060f" stroke="#FFDD37" stroke-width="3"/>
+<circle cx="323" cy="477" r="5" fill="#05060f" stroke="#FFDD37" stroke-width="3"/>
+<circle cx="472" cy="468" r="5" fill="#05060f" stroke="#FFDD37" stroke-width="3"/>
+<circle cx="770" cy="362" r="5" fill="#05060f" stroke="#FFDD37" stroke-width="3"/>
+<line x1="794" y1="116" x2="824" y2="116" stroke="#FFDD37" stroke-width="3"/>
+<text x="832" y="121" font-size="14">A*</text>
+<polyline fill="none" stroke="#FF6EC7" stroke-width="3" stroke-dasharray="8 5" points="100,494 174,486 323,446 472,404 770,136"/>
+<circle cx="100" cy="494" r="5" fill="#05060f" stroke="#FF6EC7" stroke-width="3"/>
+<circle cx="174" cy="486" r="5" fill="#05060f" stroke="#FF6EC7" stroke-width="3"/>
+<circle cx="323" cy="446" r="5" fill="#05060f" stroke="#FF6EC7" stroke-width="3"/>
+<circle cx="472" cy="404" r="5" fill="#05060f" stroke="#FF6EC7" stroke-width="3"/>
+<circle cx="770" cy="136" r="5" fill="#05060f" stroke="#FF6EC7" stroke-width="3"/>
+<line x1="794" y1="142" x2="824" y2="142" stroke="#FF6EC7" stroke-width="3" stroke-dasharray="8 5"/>
+<text x="832" y="147" font-size="14">DFS</text>
+<polyline fill="none" stroke="#FF9F43" stroke-width="3" stroke-dasharray="8 5" points="100,494 174,491 323,476 472,465 770,449"/>
+<circle cx="100" cy="494" r="5" fill="#05060f" stroke="#FF9F43" stroke-width="3"/>
+<circle cx="174" cy="491" r="5" fill="#05060f" stroke="#FF9F43" stroke-width="3"/>
+<circle cx="323" cy="476" r="5" fill="#05060f" stroke="#FF9F43" stroke-width="3"/>
+<circle cx="472" cy="465" r="5" fill="#05060f" stroke="#FF9F43" stroke-width="3"/>
+<circle cx="770" cy="449" r="5" fill="#05060f" stroke="#FF9F43" stroke-width="3"/>
+<line x1="794" y1="168" x2="824" y2="168" stroke="#FF9F43" stroke-width="3" stroke-dasharray="8 5"/>
+<text x="832" y="173" font-size="14">Greedy</text>
+<polyline fill="none" stroke="#4ADE80" stroke-width="3" points="100,494 174,488 323,467 472,424 770,244"/>
+<circle cx="100" cy="494" r="5" fill="#05060f" stroke="#4ADE80" stroke-width="3"/>
+<circle cx="174" cy="488" r="5" fill="#05060f" stroke="#4ADE80" stroke-width="3"/>
+<circle cx="323" cy="467" r="5" fill="#05060f" stroke="#4ADE80" stroke-width="3"/>
+<circle cx="472" cy="424" r="5" fill="#05060f" stroke="#4ADE80" stroke-width="3"/>
+<circle cx="770" cy="244" r="5" fill="#05060f" stroke="#4ADE80" stroke-width="3"/>
+<line x1="794" y1="194" x2="824" y2="194" stroke="#4ADE80" stroke-width="3"/>
+<text x="832" y="199" font-size="14">Bi-BFS</text>
+<text x="794" y="228" font-size="11" class="muted">dashed = not optimal</text>
+</svg>

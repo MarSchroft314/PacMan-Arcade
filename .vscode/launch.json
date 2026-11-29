@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Play Pac-Man",
+            "request": "launch",
+            "mainClass": "PacManArcade",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "classPaths": [
+                "${workspaceFolder}/pacman-build",
+                "${workspaceFolder}"
+            ],
+            "sourcePaths": ["${workspaceFolder}"],
+            "preLaunchTask": "Build Pac-Man",
+            "console": "internalConsole",
+            "internalConsoleOptions": "neverOpen",
+            "stopOnEntry": false
+        }
+    ]
+}

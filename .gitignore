@@ -1,0 +1,14 @@
+# Build outputs and compiled classes
+pacman-build/
+*.class
+
+# Editor build cache
+.vscode/java-build/
+
+# Internal visual review captures and design scratch artifacts
+.impeccable/
+.taste-skill/
+
+# OS junk
+Thumbs.db
+.DS_Store

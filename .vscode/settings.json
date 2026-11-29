@@ -1,0 +1,12 @@
+{
+    "files.encoding": "utf8",
+    "java.server.launchMode": "Standard",
+    "java.project.sourcePaths": ["."],
+    "java.project.outputPath": ".vscode/java-build",
+    "java.project.referencedLibraries": [],
+    "java.project.resourceFilters": [
+        "node_modules", "\\.git", "\\.impeccable", "\\.taste-skill", "pacman-build", "PacManArcade\\.jar"
+    ],
+    "java.diagnostic.filter": [],
+    "java.debug.settings.onBuildFailureProceed": false
+}
