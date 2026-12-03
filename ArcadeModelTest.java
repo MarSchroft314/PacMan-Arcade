@@ -248,8 +248,8 @@ public final class ArcadeModelTest {
         for (ArcadeModel.Ghost ghost : model.ghosts) ghostAlgos.add(ghost.algorithm);
         check(ghostAlgos.size() == 4, "Each ghost uses a distinct search algorithm");
         check(ghostAlgos.contains("BFS") && ghostAlgos.contains("A*")
-                && ghostAlgos.contains("Bi-BFS") && ghostAlgos.contains("Greedy"),
-                "Ghosts demonstrate both BFS/A* and two algorithms outside BFS/A*");
+                && ghostAlgos.contains("DFS") && ghostAlgos.contains("Greedy"),
+                "Ghosts demonstrate BFS, A*, DFS, and Greedy");
 
         model.beginOrResume();
         for (int i = 0; i < 700; i++) model.update(0.01);
@@ -271,12 +271,6 @@ public final class ArcadeModelTest {
         for (String algo : PacManGame.PATH_ALGORITHMS) {
             PacManGame.SearchResult h = model.hint(algo);
             check(h.found && h.algorithm.equals(algo), "Selectable hint runs " + algo);
-        }
-        java.util.List<PacManGame.Position> targets = model.tourTargets();
-        check(targets.size() >= 4, "Arcade tour targets include power corners and fruit spot");
-        for (PacManGame.Position p : targets) {
-            check(model.map.isWalkable(p.row, p.col) && !p.equals(model.player.position()) && !p.equals(model.exit),
-                    "Tour target is valid and distinct from start/exit");
         }
 
         // Trigger bonus fruit spawn at 1/3 pellets collected

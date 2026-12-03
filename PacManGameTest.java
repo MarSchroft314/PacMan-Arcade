@@ -19,13 +19,12 @@ public class PacManGameTest {
         test.testGameplay();
         test.testMeasurements();
         test.testExtraSearchAlgorithms();
-        test.testItemsAndTours();
         System.out.println("PASS: " + checks + " checks (paths, metrics, connectivity, gameplay, allocation, "
-                + "DFS/Greedy/Bi-BFS, fruit tours).");
+                + "BFS/A*/DFS/Greedy, benchmarks).");
     }
 
     // ---------------------------------------------------------------------
-    // DFS, Greedy Best-First and Bidirectional BFS
+    // BFS, A*, DFS, and Greedy Best-First
     // ---------------------------------------------------------------------
 
     private void testExtraSearchAlgorithms() {
@@ -53,8 +52,8 @@ public class PacManGameTest {
             }
         }
         PacManGame.GameMap open = map("#####", "#   #", "#   #", "#   #", "#####");
-        check(Arrays.asList(PacManGame.PATH_ALGORITHMS).containsAll(Arrays.asList("BFS", "A*", "DFS", "Greedy", "Bi-BFS")),
-                "Path algorithms include BFS, A*, and 3 algorithms outside BFS & A*");
+        check(Arrays.asList(PacManGame.PATH_ALGORITHMS).equals(Arrays.asList("BFS", "A*", "DFS", "Greedy")),
+                "Path algorithms are BFS, A*, DFS, Greedy");
         for (String algorithm : PacManGame.PATH_ALGORITHMS) {
             PacManGame.AlgorithmInfo info = PacManGame.info(algorithm);
             check(info.paradigm != null && !info.paradigm.isEmpty(), algorithm + " has paradigm");
@@ -62,14 +61,7 @@ public class PacManGameTest {
             PacManGame.SearchResult same = game.search(algorithm, open, open.start, open.start);
             check(same.found && same.pathLength() == 0, algorithm + " handles start == goal");
         }
-        for (String planner : PacManGame.TOUR_ALGORITHMS) {
-            PacManGame.AlgorithmInfo info = PacManGame.info(planner);
-            check(info.paradigm != null && !info.paradigm.isEmpty(), planner + " has paradigm");
-            check(info.whySelected != null && !info.whySelected.isEmpty(), planner + " has selection rationale");
-        }
         expectInvalid(() -> game.search("Dijkstra?", open, open.start, open.goal));
-        expectInvalid(() -> game.measureSearch("Backtracking", open, open.start, open.goal));
-        expectInvalid(() -> game.measureTour("BFS", open));
 
         // A map where the greedy heuristic is lured into a long dead-end corridor.
         PacManGame.GameMap trap = map(
@@ -85,6 +77,10 @@ public class PacManGameTest {
         PacManGame.SearchResult bfs = game.bfs(trap, trap.start, trap.goal);
         PacManGame.SearchResult greedy = game.greedyBestFirst(trap, trap.start, trap.goal);
         check(greedy.found && greedy.pathLength() >= bfs.pathLength(), "Greedy is never shorter than BFS");
+
+        PacManGame.BenchmarkReport report = game.benchmark(progress -> { });
+        check(report.rows.size() == 5 * PacManGame.PATH_ALGORITHMS.length, "Benchmark has 20 average rows");
+        check(report.trialCount() == 5 * 5 * PacManGame.PATH_ALGORITHMS.length, "Benchmark keeps all 100 measured trials");
     }
 
     private void checkAllAlgorithms(PacManGame.GameMap map, PacManGame.Position start,
@@ -127,92 +123,6 @@ public class PacManGameTest {
                 check(Math.abs(cell.row - previous.row) + Math.abs(cell.col - previous.col) == 1, "Walk uses adjacent steps");
             }
         }
-    }
-
-    // ---------------------------------------------------------------------
-    // Collectible fruits and tour planners
-    // ---------------------------------------------------------------------
-
-    private void testItemsAndTours() {
-        for (int size = 5; size <= 50; size += (size < 12 ? 1 : 7)) {
-            for (long seed = 0; seed < 12; seed++) {
-                PacManGame.GameMap map = game.generateMap(size, seed);
-                check(map.items.equals(game.generateMap(size, seed).items), "Fruit placement is reproducible");
-                check(map.items.size() == PacManGame.itemCountFor(size), "Expected number of fruits for size " + size);
-                check(new HashSet<>(map.items).size() == map.items.size(), "Fruits are distinct");
-                for (PacManGame.Position item : map.items) {
-                    check(map.isWalkable(item.row, item.col), "Fruit is on a walkable cell");
-                    check(!item.equals(map.start) && !item.equals(map.goal), "Fruit avoids start and goal");
-                }
-                int optimal = bruteForceTour(map, map.start, map.goal, map.items);
-                for (String planner : PacManGame.TOUR_ALGORITHMS) {
-                    PacManGame.SearchResult tour = game.tour(planner, map);
-                    check(tour.found, planner + " plans a route");
-                    validateWalk(map, tour.path, map.start, map.goal, false);
-                    check(tour.itemOrder.size() == map.items.size()
-                            && new HashSet<>(tour.itemOrder).equals(new HashSet<>(map.items)), planner + " orders every fruit once");
-                    check(new HashSet<>(tour.path).containsAll(map.items), planner + " route eats every fruit");
-                    check(tour.expansionOrder.size() == tour.visitedCells, planner + " trace matches counter");
-                    check(tour.searchStates > 0, planner + " reports search states");
-                    if (PacManGame.info(planner).optimal) check(tour.pathLength() == optimal, planner + " is optimal");
-                    else check(tour.pathLength() >= optimal, planner + " never beats the optimum");
-                }
-            }
-        }
-        PacManGame.GameMap open = map("#####", "#   #", "#   #", "#   #", "#####");
-        for (String planner : PacManGame.TOUR_ALGORITHMS) {
-            PacManGame.SearchResult none = game.tour(planner, open);
-            check(none.found && none.pathLength() == 4 && none.itemOrder.isEmpty(), planner + " with no fruits walks straight to goal");
-        }
-        PacManGame.GameMap blocked = map("#####", "# # #", "#####", "# # #", "#####");
-        java.util.List<PacManGame.Position> unreachable = java.util.Collections.singletonList(new PacManGame.Position(1, 3));
-        for (String planner : PacManGame.TOUR_ALGORITHMS) {
-            check(!game.tour(planner, blocked, blocked.start, blocked.start, unreachable).found, planner + " reports unreachable fruit");
-        }
-        PacManGame.GameMap measured = game.generateMap(30, 7);
-        for (String planner : PacManGame.TOUR_ALGORITHMS) {
-            PacManGame.SearchResult result = game.measureTour(planner, measured);
-            check(result.elapsedNanos > 0 && (result.allocatedBytes == -1 || result.allocatedBytes > 0), planner + " is measured");
-        }
-        PacManGame.BenchmarkReport report = game.benchmark(progress -> { });
-        check(report.rows.size() == 5 * PacManGame.PATH_ALGORITHMS.length, "Benchmark has one row per size and path algorithm");
-        check(report.tourRows.size() == 5 * PacManGame.TOUR_ALGORITHMS.length, "Benchmark has one row per size and planner");
-        check(report.trialCount() == 5 * 5 * (PacManGame.PATH_ALGORITHMS.length + PacManGame.TOUR_ALGORITHMS.length), "All raw trials kept");
-    }
-
-    /** Independent oracle: pairwise BFS distances and every permutation of fruits. */
-    private int bruteForceTour(PacManGame.GameMap map, PacManGame.Position start,
-            PacManGame.Position goal, java.util.List<PacManGame.Position> items) {
-        int k = items.size();
-        PacManGame.Position[] keys = new PacManGame.Position[k + 2];
-        keys[0] = start;
-        for (int i = 0; i < k; i++) keys[i + 1] = items.get(i);
-        keys[k + 1] = goal;
-        int[][] d = new int[k + 2][k + 2];
-        for (int i = 0; i < k + 2; i++) for (int j = 0; j < k + 2; j++) d[i][j] = game.bfs(map, keys[i], keys[j]).pathLength();
-        int[] order = new int[k];
-        for (int i = 0; i < k; i++) order[i] = i + 1;
-        int best = Integer.MAX_VALUE;
-        do {
-            int cost = 0;
-            int at = 0;
-            for (int next : order) { cost += d[at][next]; at = next; }
-            best = Math.min(best, cost + d[at][k + 1]);
-        } while (nextPermutation(order));
-        return best;
-    }
-
-    private static boolean nextPermutation(int[] values) {
-        int i = values.length - 2;
-        while (i >= 0 && values[i] >= values[i + 1]) i--;
-        if (i < 0) return false;
-        int j = values.length - 1;
-        while (values[j] <= values[i]) j--;
-        int swap = values[i]; values[i] = values[j]; values[j] = swap;
-        for (int left = i + 1, right = values.length - 1; left < right; left++, right--) {
-            swap = values[left]; values[left] = values[right]; values[right] = swap;
-        }
-        return true;
     }
 
     private void testKnownMaps() {

@@ -99,7 +99,7 @@ final class ArcadeModel {
         ghosts = new Ghost[] {
             new Ghost("Blinky", "BFS", 0, new PacManGame.Position(9, 10), new PacManGame.Position(1, 19)),
             new Ghost("Pinky", "A*", 1, new PacManGame.Position(9, 9), new PacManGame.Position(1, 1)),
-            new Ghost("Inky", "Bi-BFS", 2, new PacManGame.Position(9, 11), new PacManGame.Position(19, 19)),
+            new Ghost("Inky", "DFS", 2, new PacManGame.Position(9, 11), new PacManGame.Position(19, 19)),
             new Ghost("Clyde", "Greedy", 3, new PacManGame.Position(11, 10), new PacManGame.Position(19, 1))
         };
         pellets[start.row][start.col] = false;
@@ -292,6 +292,8 @@ final class ArcadeModel {
     private Direction chooseGhostDirection(Ghost ghost) {
         if (powerLeft > 0) {
             ghost.lastSearch = null;
+            ghost.lastTarget = null;
+            ghost.pathStep = 0;
             Direction best = Direction.NONE;
             double farthest = -1;
             for (Direction direction : Direction.values()) {
@@ -303,15 +305,26 @@ final class ArcadeModel {
             return best != Direction.NONE ? best : ghost.direction.opposite();
         }
         PacManGame.Position target = ghostTarget(ghost);
-        PacManGame.SearchResult route = engine.search(ghost.algorithm, map, ghost.position(), target);
-        ghost.lastSearch = route;
-        if (route.path.size() < 2) {
-            for (Direction direction : Direction.values()) {
-                if (canMove(ghost, direction) && direction != ghost.direction.opposite()) return direction;
+        PacManGame.Position next;
+        if (ghost.lastSearch != null && ghost.pathStep >= 1
+                && ghost.pathStep < ghost.lastSearch.path.size()
+                && ghost.lastSearch.path.get(ghost.pathStep - 1).equals(ghost.position())
+                && (target.equals(ghost.lastTarget) || (ghost.algorithm.equals("DFS") && ghost.pathStep < 6))) {
+            next = ghost.lastSearch.path.get(ghost.pathStep++);
+        } else {
+            PacManGame.SearchResult route = engine.search(ghost.algorithm, map, ghost.position(), target);
+            ghost.lastSearch = route;
+            ghost.lastTarget = target;
+            if (route.path.size() < 2) {
+                ghost.pathStep = 0;
+                for (Direction direction : Direction.values()) {
+                    if (canMove(ghost, direction) && direction != ghost.direction.opposite()) return direction;
+                }
+                return canMove(ghost, ghost.direction.opposite()) ? ghost.direction.opposite() : Direction.NONE;
             }
-            return canMove(ghost, ghost.direction.opposite()) ? ghost.direction.opposite() : Direction.NONE;
+            ghost.pathStep = 2;
+            next = route.path.get(1);
         }
-        PacManGame.Position next = route.path.get(1);
         for (Direction direction : Direction.values()) {
             if (direction.dr == next.row - ghost.row && direction.dc == next.col - ghost.col) return direction;
         }
@@ -380,6 +393,8 @@ final class ArcadeModel {
         for (Ghost ghost : ghosts) {
             ghost.reset();
             ghost.lastSearch = null;
+            ghost.lastTarget = null;
+            ghost.pathStep = 0;
             ghost.releaseLeft = 1.2 + ghost.index * 1.5;
         }
         immunityLeft = 2;
@@ -513,35 +528,6 @@ final class ArcadeModel {
         return engine.search(algorithm, map, player.position(), target);
     }
 
-    java.util.List<PacManGame.Position> tourTargets() {
-        java.util.List<PacManGame.Position> targets = new java.util.ArrayList<>();
-        PacManGame.Position start = player.position();
-        for (int r = 0; r < map.size; r++) {
-            for (int c = 0; c < map.size; c++) {
-                if (powerPellets[r][c] && pellets[r][c]) {
-                    PacManGame.Position pos = new PacManGame.Position(r, c);
-                    if (!pos.equals(start) && !pos.equals(exit) && map.isWalkable(r, c)) {
-                        targets.add(pos);
-                    }
-                }
-            }
-        }
-        if (targets.isEmpty()) {
-            int[][] corners = {{1, 1}, {1, map.size - 2}, {map.size - 2, 1}, {map.size - 2, map.size - 2}};
-            for (int[] corner : corners) {
-                PacManGame.Position pos = new PacManGame.Position(corner[0], corner[1]);
-                if (!pos.equals(start) && !pos.equals(exit) && map.isWalkable(pos.row, pos.col)) {
-                    targets.add(pos);
-                }
-            }
-        }
-        if (!FRUIT_SPOT.equals(start) && !FRUIT_SPOT.equals(exit)
-                && map.isWalkable(FRUIT_SPOT.row, FRUIT_SPOT.col) && !targets.contains(FRUIT_SPOT)) {
-            targets.add(FRUIT_SPOT);
-        }
-        return java.util.Collections.unmodifiableList(targets);
-    }
-
     static class Actor {
         final PacManGame.Position spawn;
         int row;
@@ -578,6 +564,8 @@ final class ArcadeModel {
         final PacManGame.Position corner;
         double releaseLeft;
         PacManGame.SearchResult lastSearch;
+        PacManGame.Position lastTarget;
+        int pathStep;
         Ghost(String name, String algorithm, int index, PacManGame.Position spawn, PacManGame.Position corner) {
             super(spawn);
             this.name = name;

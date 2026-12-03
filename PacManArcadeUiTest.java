@@ -73,10 +73,10 @@ public final class PacManArcadeUiTest {
             onUi(() -> {
                 window.model.immunityLeft = 5.0;
                 window.model.beginOrResume();
-                window.hintAlgoCombo.setSelectedItem("Bi-BFS");
+                window.hintAlgoCombo.setSelectedItem("Greedy");
                 window.hintButton.doClick();
-                check(window.hint != null && window.hint.found && window.hint.algorithm.equals("Bi-BFS"),
-                        "Hint uses selected algorithm Bi-BFS");
+                check(window.hint != null && window.hint.found && window.hint.algorithm.equals("Greedy"),
+                        "Hint uses selected algorithm Greedy");
             });
             triggerKey(KeyEvent.VK_SPACE);
             onUi(() -> check(window.model.state == ArcadeModel.State.PAUSED, "Space pauses after Hint button"));
@@ -133,21 +133,8 @@ public final class PacManArcadeUiTest {
             onUi(() -> { window.searches.revealed = Integer.MAX_VALUE; window.searches.sync(); });
             capture("06-race50-1180.png");
 
-            // Tour mode in Race All
+            // Compare 2 mode
             onUi(() -> {
-                window.searches.sizes.setSelectedIndex(3); // 20x20
-                window.searches.setMode(true);
-                window.searches.showPaths();
-                int bt = window.searches.canvasFor("Backtracking").result.pathLength();
-                int hk = window.searches.canvasFor("Held-Karp").result.pathLength();
-                int gn = window.searches.canvasFor("Greedy NN").result.pathLength();
-                check(bt == hk && gn >= bt, "Tour planners satisfy optimality invariants in UI");
-            });
-            capture("06b-tour-race-1180.png");
-
-            // Compare 2 mode in Path mode
-            onUi(() -> {
-                window.searches.setMode(false);
                 window.searches.sizes.setSelectedIndex(0);
                 window.searches.setCompareMode(true);
                 window.searches.leftAlgoCombo.setSelectedItem("A*");
@@ -165,8 +152,8 @@ public final class PacManArcadeUiTest {
             onUi(() -> { check(window.currentPage.equals("Results"), "Keyboard navigation selects Results"); window.results.run.doClick(); });
             waitForWorker();
             onUi(() -> {
-                check(window.results.report != null && window.results.report.trialCount() == 200, "Background benchmark runs all 200 trials");
-                check(window.results.tableModel.getRowCount() == 25, "Path table shows 25 average rows (5 algorithms x 5 sizes)");
+                check(window.results.report != null && window.results.report.trialCount() == 100, "Background benchmark runs all 100 trials");
+                check(window.results.tableModel.getRowCount() == 20, "Table shows 20 average rows (4 algorithms x 5 sizes)");
             });
             capture("07-results-time-1180.png");
 
@@ -174,19 +161,12 @@ public final class PacManArcadeUiTest {
             capture("07b-results-visited-1180.png");
 
             onUi(() -> {
-                window.results.switchMode(true);
-                check(window.results.tableModel.getRowCount() == 15, "Tour table shows 15 average rows (3 planners x 5 sizes)");
-            });
-            capture("07c-results-tour-1180.png");
-
-            onUi(() -> {
-                window.results.switchMode(false);
                 window.results.switchChartMetric(true);
                 window.results.export.doClick();
             });
             waitForWorker();
             onUi(() -> check(window.results.message.getText().startsWith("Saved "), "In-game export completes"));
-            check(Files.readAllLines(Path.of("pacman_raw_runs.csv")).size() == 201, "Export contains all 200 raw runs plus header");
+            check(Files.readAllLines(Path.of("pacman_raw_runs.csv")).size() == 101, "Export contains all 100 raw runs plus header");
 
             // Tab 4: Guide
             triggerKey(KeyEvent.VK_4);

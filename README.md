@@ -1,11 +1,11 @@
-# Pac-Man Arcade — Java Group Activity (Neo-Arcade Remake)
+# Pac-Man Arcade — Java Group Project (4-Algorithm Neo-Arcade)
 
 An **actual graphical Pac-Man game**, built with Java Swing, Java2D, and pure-JDK `javax.sound.sampled` retro audio. It opens a native desktop game window—not a console prompt—and requires **no external libraries, browser, Maven, or Gradle**.
 
 ## Run in Visual Studio Code
 
-1. In VS Code, choose **File → Open Folder** and open **`C:\Users\ASUS TUF\OnlyforOOP\PacMan`**, not the parent `OnlyforOOP` folder.
-2. Trust the workspace if prompted, and ensure **Extension Pack for Java** (`vscjava.vscode-java-pack`) is installed (JDK 17+ is required; JDK 25 is installed on this machine).
+1. In VS Code, choose **File → Open Folder** and open **`C:\Users\ASUS TUF\OnlyforOOP\PacMan`** (or your cloned `PacMan-Arcade` folder), not a parent folder.
+2. Trust the workspace if prompted, and ensure **Extension Pack for Java** (`vscjava.vscode-java-pack`) is installed (JDK 17+ is required).
 3. Wait for the Java extension to finish loading, open **Run and Debug** (`Ctrl+Shift+D`), and select **Play Pac-Man**.
 4. Press **F5** to build and launch the game (`Ctrl+F5` runs without debugging).
 
@@ -29,7 +29,7 @@ java -jar PacManArcade.jar
 |---|---|
 | Arrow keys / WASD | Move Pac-Man. Turns buffer cleanly until the next junction; reversals respond immediately. |
 | Space / P | Start, pause, resume, or advance to the next maze after clearing a level. |
-| H | Compute and draw a live shortest/heuristic hint route using the selected hint algorithm (`A*`, `BFS`, `Bi-BFS`, `Greedy`, `DFS`). |
+| H | Compute and draw a live hint route using the selected algorithm (`A*`, `BFS`, `DFS`, `Greedy`). |
 | G | Toggle the **Ghost AI Path Overlay** showing each active ghost's live pathfinding route and target. |
 | T | Toggle **Safe A\* Autopilot** (collects pellets and bonus fruits while penalizing ghost proximity). Manual directional keys resume human control. |
 | M | Mute / unmute synthesized retro arcade sound effects. |
@@ -55,48 +55,36 @@ The game cycles continuously through three distinct **21×21** neon-themed mazes
 
 Score and remaining lives (3 at start) carry across levels.
 
-## Algorithms Implemented (8 Total)
+## Algorithms Implemented (2×2 Comparison Matrix)
 
-This project implements the two suggested baseline algorithms (**BFS** and **A\* Search**) **plus six algorithms outside BFS and A\***:
+This project implements the two suggested baseline algorithms (**BFS** and **A\* Search**) **plus two easy-to-present contrasting algorithms outside BFS and A\*** (**DFS** and **Greedy Best-First Search**):
 
-### Point-to-Point Solvers (`Start → Goal`)
-
-| Algorithm | Paradigm | Data Structure | Worst-Case Time | Auxiliary Space | Optimal? | Role in Game |
-|---|---|---|---|---|---|---|
-| **BFS** (Baseline) | Iterative · Uninformed | FIFO `ArrayDeque` | O(V + E) = O(N²) | O(V) = O(N²) | Yes | **Blinky** chase AI, selectable hint, nearest-pellet finder |
-| **A\*** (Baseline) | Informed Heuristic (`f = g + h`) | Binary `PriorityQueue` | O(V log V) = O(N² log N) | O(V) = O(N²) | Yes | **Pinky** ambush AI, default hint, safe autopilot |
-| **DFS** *(Outside BFS/A\*)* | Iterative Stack · Uninformed | LIFO `ArrayDeque` | O(V + E) = O(N²) | O(V) = O(N²) | No | Selectable hint; demonstrates depth-first non-optimality |
-| **Greedy Best-First** *(Outside BFS/A\*)* | Pure Greedy Heuristic (`h`) | Binary `PriorityQueue` | O(V log V) = O(N² log N) | O(V) = O(N²) | No | **Clyde** ambush AI, selectable hint; speed vs. detour trade-off |
-| **Bidirectional BFS** *(Outside BFS/A\*)* | Bidirectional Search | Two FIFO queues | O(V + E) = O(N²) | O(V) = O(N²) | Yes | **Inky** meet-in-the-middle AI, selectable hint |
-
-### Collect-All-Fruits Planners (`Start → Every Fruit → Goal`, Outside BFS/A\*)
-
-| Algorithm | Paradigm | Data Structure | Worst-Case Time | Auxiliary Space | Optimal? |
-|---|---|---|---|---|---|
-| **Backtracking + Branch & Bound** | Recursive Backtracking + Lower-Bound Pruning | Call stack + BFS distance matrix | O(K!) worst, pruned | O(K + K² + K·V) | Yes |
-| **Held-Karp DP** | Bitmask Dynamic Programming | 2D DP table `dp[mask][last]` | O(2^K · K²) | O(2^K · K) | Yes |
-| **Greedy Nearest Neighbour** | Iterative Greedy Heuristic | Repeated early-exit BFS | O(K · (V + E)) | O(V) | No |
+| Algorithm | Role | Paradigm | Data Structure | Worst-Case Time | Auxiliary Space | Optimal? | Ghost AI |
+|---|---|---|---|---|---|---|---|
+| **BFS** | Suggested Baseline | Iterative · Uninformed | FIFO `ArrayDeque` | O(V + E) = O(N²) | O(V) = O(N²) | Yes | **Blinky** |
+| **A\*** | Suggested Baseline | Informed Heuristic (`f = g + h`) | Binary `PriorityQueue` | O(V log V) = O(N² log N) | O(V) = O(N²) | Yes | **Pinky** |
+| **DFS** | Added Easy Contrast | Iterative Stack · Uninformed | LIFO `ArrayDeque` | O(V + E) = O(N²) | O(V) = O(N²) | No | **Inky** |
+| **Greedy** | Added Easy Contrast | Pure Greedy Heuristic (`h` only) | Binary `PriorityQueue` | O(V log V) = O(N² log N) | O(V) = O(N²) | No | **Clyde** |
 
 ## `Algorithms`, `Results`, and `Guide` Tabs
 
-- **`Algorithms` tab:**
-  - Switch between **`Start → Goal (5)`** and **`Collect Fruits → Goal (3)`**.
-  - View all algorithms simultaneously in **`Race All`** or inspect any pair side-by-side in **`Compare 2`**.
-  - Test on **`Arcade · 21×21`** (live player-to-exit / tour targets) or generated benchmark boards (**`5×5`, `10×10`, `20×20`, `30×30`, `50×50`**) with **`New maze`**, **`Animate`**, **`Step`**, **`Show paths`**, **`Reset`**, and **`Cells/frame`** controls.
-- **`Results` tab:**
-  - Runs **`200` measured trials** in a background `SwingWorker`: 5 sizes × (5 path algorithms + 3 tour planners) × 5 measured runs after warm-up (`200` warm-up runs per path algorithm, `40` per tour planner per size).
-  - Toggle tables between **`Start → Goal (5)`** (25 rows) and **`Collect Fruits → Goal (3)`** (15 rows).
+- **`Algorithms` tab (`2`):**
+  - View all 4 algorithms simultaneously in a **2×2 `Race All (4)` grid** (`BFS` & `A*` on top; `DFS` & `Greedy` on bottom) or inspect any pair side-by-side in **`Compare 2`**.
+  - Test on **`Arcade · 21×21`** or generated benchmark boards (**`5×5`, `10×10`, `20×20`, `30×30`, `50×50`**) with **`New maze`**, **`Animate`**, **`Step`**, **`Show paths`**, **`Reset`**, and **`Cells/frame`** controls.
+- **`Results` tab (`3`):**
+  - Runs **`100` measured trials** in a background `SwingWorker`: 5 sizes × 4 algorithms × 5 measured runs after `200` warm-up runs per algorithm per size.
+  - Displays all **20 five-run average rows** (visited cells, path length, execution time, memory allocated, peak frontier).
   - Toggle the two side-by-side multi-series graphs between **`Time & Memory`** and **`Visited & Path`**.
-  - **Export CSV + SVG** writes `pacman_raw_runs.csv` (200 trials), `pacman_performance.csv` (40 average rows), metric CSVs, and dark-themed SVG graphs for all metrics.
+  - **Export CSV + SVG** writes `pacman_raw_runs.csv` (100 trials), `pacman_performance.csv` (20 average rows), metric CSVs, and dark-themed SVG graphs for all 4 metrics.
 - **`Guide` tab (`4`):**
-  - Built-in presentation reference summarizing Big-O complexity, how each algorithm works, why it was selected, where it operates in the game, and measurement notes.
+  - Built-in presentation reference summarizing the 2×2 matrix, Big-O complexity table, plain-English algorithm cards, and scaling/defense notes.
 
 ## Measurement Method
 
 - **Time (`System.nanoTime()`):** Measures search setup, exploration, path reconstruction, and trace capture; excludes map generation, rendering, and exports.
 - **Memory (`com.sun.management.ThreadMXBean`):** Measures heap bytes allocated by the searching thread during the search (`1 KiB = 1024 bytes`). This represents thread allocation, not peak live retained heap. Unsupported JVMs display `N/A`.
 
-## Terminal Modes & Tests
+## Terminal Modes, Tests & Presentation Deck
 
 ```powershell
 # Headless benchmark + CSV/SVG export
@@ -111,13 +99,16 @@ java -cp PacManArcade.jar ArcadeModelTest
 java -cp PacManArcade.jar PacManArcadeUiTest
 ```
 
+- **`PacMan_Presentation.pptx`:** 12-slide widescreen presentation covering gameplay, OOP design, the 4 algorithms, live visual comparison, measured tables and graphs, Big-O analysis, and Q&A defense notes.
+
 ## File Structure
 
 | File | Responsibility |
 |---|---|
-| `PacManGame.java` | All 8 pathfinding & tour engines, seeded map generation, warm-ups, timing/allocation meters, CSV/SVG export |
+| `PacManGame.java` | BFS, A*, DFS, and Greedy engines, seeded map generation, warm-ups, timing/allocation meters, CSV/SVG export |
 | `ArcadeMaps.java` | Three 21×21 authored maze layouts (`Circuit`, `Crossroads`, `Switchback`) and accent themes |
 | `ArcadeModel.java` | Game rules, sub-tile player/ghost movement, 4-algorithm ghost AI, bonus fruits, power-ups, selectable hints, safe A* autopilot |
 | `ArcadeSound.java` | Pure-JDK `javax.sound.sampled` retro arcade wave synthesizer on a non-blocking daemon thread |
 | `PacManArcade.java` | Native Swing / Java2D neo-arcade window (`Play`, `Algorithms`, `Results`, `Guide`), particles, multi-series charts |
 | `PacManGameTest.java` / `ArcadeModelTest.java` / `PacManArcadeUiTest.java` | Algorithmic correctness, gameplay rules, and Swing UI/layout verification |
+| `PacMan_Presentation.pptx` | 12-slide group presentation deck with real benchmark charts, screenshots, and speaker notes |

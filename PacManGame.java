@@ -22,12 +22,14 @@ import java.util.function.Supplier;
 /**
  * Pac-Man pathfinding engine.
  *
- * <p>Point-to-point solvers (player to goal):
- * BFS, DFS, A*, Greedy Best-First Search and Bidirectional BFS.
- *
- * <p>Collect-all-items planners (player, every fruit, then goal):
- * Backtracking with branch-and-bound, Held-Karp dynamic programming, and a
- * greedy nearest-neighbour heuristic.
+ * <p>Implements the two suggested baselines (BFS and A* Search) plus two easy,
+ * contrasting algorithms outside BFS and A* (DFS and Greedy Best-First Search):
+ * <ul>
+ *   <li>BFS — uninformed, optimal (FIFO queue)</li>
+ *   <li>A* Search — informed heuristic (f = g + h), optimal (priority queue)</li>
+ *   <li>DFS — uninformed, non-optimal (LIFO stack)</li>
+ *   <li>Greedy Best-First — pure heuristic (h only), non-optimal (priority queue)</li>
+ * </ul>
  *
  * Requires JDK 17 or newer. No external libraries.
  */
@@ -39,14 +41,9 @@ public class PacManGame {
     static final int MAX_SIZE = 50;
     static final int TEST_RUNS = 5;
     static final int WARMUP_RUNS = 200;
-    static final int TOUR_WARMUP_RUNS = 40;
     static final int[] TEST_SIZES = {5, 10, 20, 30, 50};
-    static final String MODE_PATH = "Path";
-    static final String MODE_TOUR = "Tour";
-    /** Point-to-point algorithms, in display order: two baselines followed by three extra algorithms. */
-    static final String[] PATH_ALGORITHMS = {"BFS", "A*", "DFS", "Greedy", "Bi-BFS"};
-    /** Collect-every-fruit planners, in display order. */
-    static final String[] TOUR_ALGORITHMS = {"Backtracking", "Held-Karp", "Greedy NN"};
+    /** Point-to-point algorithms: two suggested baselines + two easy contrasting algorithms. */
+    static final String[] PATH_ALGORITHMS = {"BFS", "A*", "DFS", "Greedy"};
     private static final int[][] DIRECTIONS = {
         {-1, 0}, {1, 0}, {0, -1}, {0, 1}
     };
@@ -79,51 +76,27 @@ public class PacManGame {
     static AlgorithmInfo info(String algorithm) {
         switch (algorithm) {
             case "BFS": return new AlgorithmInfo("BFS", "Breadth-First Search",
-                    "Iterative \u00b7 Uninformed", "FIFO queue",
+                    "Iterative \u00b7 Uninformed", "FIFO queue (ArrayDeque)",
                     "O(V + E)", "O(V)", true,
-                    "Explores the maze one distance layer at a time. The first time it reaches G is a shortest route.",
-                    "Baseline unweighted shortest-path solver; guarantees minimum moves and drives Blinky's direct chase.");
+                    "Explores the maze one ring/layer at a time. The first time it touches the goal is guaranteed shortest.",
+                    "Suggested baseline: guarantees minimum moves on unweighted grids and drives Blinky's direct chase.");
             case "A*": return new AlgorithmInfo("A*", "A* Search",
                     "Informed Heuristic", "Priority queue on f = g + h",
                     "O(V log V)", "O(V)", true,
-                    "Ranks cells by steps so far plus Manhattan distance to G. Goal-directed and still optimal.",
-                    "Uses an admissible Manhattan heuristic to prune away-from-goal branches while keeping shortest paths.");
+                    "Combines steps walked so far (g) plus Manhattan distance to goal (h) so it aims toward G and stays shortest.",
+                    "Suggested baseline: cuts wasted exploration compared to BFS while still guaranteeing the shortest path.");
             case "DFS": return new AlgorithmInfo("DFS", "Depth-First Search",
-                    "Iterative Stack \u00b7 Uninformed", "LIFO stack",
+                    "Iterative Stack \u00b7 Uninformed", "LIFO stack (ArrayDeque)",
                     "O(V + E)", "O(V)", false,
-                    "Dives down one corridor until it dead-ends, then backtracks. Finds A route, rarely the shortest.",
-                    "Contrasts uninformed depth-first exploration against BFS's level-order waves and A*'s goal guidance.");
+                    "Follows one corridor all the way to a dead-end before backtracking. Easy to build, but often takes long detours.",
+                    "Added easy contrast (uninformed, non-optimal): swaps BFS's queue for a stack to show why FIFO gives shortest paths.");
             case "Greedy": return new AlgorithmInfo("Greedy", "Greedy Best-First Search",
-                    "Pure Greedy Heuristic", "Priority queue on h",
+                    "Pure Greedy Heuristic", "Priority queue on h only",
                     "O(V log V)", "O(V)", false,
-                    "Always chases the cell that looks closest to G. Very few expansions, but can take detours.",
-                    "Demonstrates speed vs. optimality: drops g(n) so Clyde expands fewer cells at the cost of detours.");
-            case "Bi-BFS": return new AlgorithmInfo("Bi-BFS", "Bidirectional BFS",
-                    "Bidirectional Search", "Two FIFO queues",
-                    "O(V + E)", "O(V)", true,
-                    "Searches from S and from G at the same time and stops where the frontiers meet. Optimal.",
-                    "Halves the search radius by meeting in the middle without needing any heuristic; powers Inky.");
-            case "Backtracking": return new AlgorithmInfo("Backtracking", "Backtracking + Branch & Bound",
-                    "Recursive Backtracking + B&B", "Recursion over fruit orders",
-                    "O(K!) worst, pruned", "O(K + K\u00b2 + K\u00b7V)", true,
-                    "Tries fruit orders depth-first, abandoning any partial route that cannot beat the best so far.",
-                    "Shows classic recursive backtracking improved with lower-bound pruning for exact multi-fruit collection.");
-            case "Held-Karp": return new AlgorithmInfo("Held-Karp", "Held-Karp Dynamic Programming",
-                    "Dynamic Programming (Bitmask)", "Bitmask DP table",
-                    "O(2^K \u00b7 K\u00b2)", "O(2^K \u00b7 K)", true,
-                    "Solves every subset of fruits once and reuses the answers. Optimal and predictable.",
-                    "Turns O(K!) permutation search into O(2^K \u00b7 K\u00b2) subset memoization for guaranteed optimal tours.");
-            case "Greedy NN": return new AlgorithmInfo("Greedy NN", "Greedy Nearest Neighbour",
-                    "Iterative Greedy Heuristic", "Repeated early-exit BFS",
-                    "O(K \u00b7 (V + E))", "O(V)", false,
-                    "Always walks to the nearest uneaten fruit next. Fast and simple, but not always optimal.",
-                    "Fast polynomial heuristic for collecting every item, illustrating local-optimum pitfalls vs. Held-Karp.");
+                    "Always chases whichever cell looks closest to the goal (h only, ignoring g). Very fast, but dead-ends can trap it into detours.",
+                    "Added easy contrast (informed, non-optimal): A* without g(n), showing speed vs. optimality trade-off for Clyde.");
             default: throw new IllegalArgumentException("Unknown search algorithm: " + algorithm);
         }
-    }
-
-    static boolean isTourAlgorithm(String algorithm) {
-        return Arrays.asList(TOUR_ALGORITHMS).contains(algorithm);
     }
 
     // ---------------------------------------------------------------------
@@ -135,19 +108,17 @@ public class PacManGame {
         while (true) {
             System.out.println("\nMAIN MENU");
             System.out.println("1. Play Pac-Man (console)");
-            System.out.println("2. Visualize point-to-point searches (BFS, A*, DFS, Greedy, Bi-BFS)");
-            System.out.println("3. Visualize collect-all-fruits planners (Backtracking, Held-Karp, Greedy NN)");
-            System.out.println("4. Run performance tests");
-            System.out.println("5. Show algorithm and complexity guide");
+            System.out.println("2. Visualize searches (BFS, A*, DFS, Greedy)");
+            System.out.println("3. Run performance tests");
+            System.out.println("4. Show algorithm and complexity guide");
             System.out.println("0. Exit");
 
-            int choice = readInt("Choose an option: ", 0, 5);
+            int choice = readInt("Choose an option: ", 0, 4);
             switch (choice) {
                 case 1: playGame(); break;
                 case 2: visualizeAlgorithms(); break;
-                case 3: visualizeTours(); break;
-                case 4: runPerformanceTests(); break;
-                case 5: showComplexityGuide(); break;
+                case 3: runPerformanceTests(); break;
+                case 4: showComplexityGuide(); break;
                 case 0:
                     System.out.println("Thanks for playing!");
                     return;
@@ -159,8 +130,7 @@ public class PacManGame {
     private void printTitle() {
         System.out.println("===============================================");
         System.out.println("       PAC-MAN PATHFINDING PROJECT");
-        System.out.println("  BFS | A* | DFS | Greedy | Bidirectional BFS");
-        System.out.println("  Backtracking | Held-Karp DP | Nearest Neighbour");
+        System.out.println("     BFS | A* Search | DFS | Greedy Best-First");
         System.out.println("===============================================");
     }
 
@@ -261,24 +231,6 @@ public class PacManGame {
         System.out.println("Visited means removed from the frontier and expanded (including S and G).");
     }
 
-    private void visualizeTours() {
-        System.out.println("\nCOLLECT-ALL-FRUITS PLANNERS");
-        int size = readInt("Map size (5-50): ", MIN_SIZE, MAX_SIZE);
-        long seed = readLongOrDefault("Map seed (press Enter for 2026): ", 2026L);
-        GameMap map = generateMap(size, seed);
-        System.out.println("Fruits: " + formatPath(map.items));
-        for (String algorithm : TOUR_ALGORITHMS) {
-            for (int i = 0; i < 5; i++) tour(algorithm, map);
-            SearchResult result = measureTour(algorithm, map);
-            System.out.println("\n" + info(algorithm).title.toUpperCase(Locale.ROOT));
-            printSearchMap(map, result, true);
-            printSearchSummary(result);
-            System.out.println("Fruit order: " + formatPath(result.itemOrder));
-            System.out.printf("Search states explored: %,d%n", result.searchStates);
-        }
-        System.out.println("\nLegend: # wall, S start, G goal, F fruit, + cell expanded by BFS, * route");
-    }
-
     private void printSearchMap(GameMap map, SearchResult result, boolean showItems) {
         boolean[][] onPath = new boolean[map.size][map.size];
         for (Position position : result.path) onPath[position.row][position.col] = true;
@@ -326,16 +278,13 @@ public class PacManGame {
 
     private void runPerformanceTests() {
         System.out.println("\nPERFORMANCE TESTING");
-        System.out.println("Sizes: 5, 10, 20, 30, 50 | Five measured runs per algorithm");
-        System.out.println("Point-to-point: " + String.join(", ", PATH_ALGORITHMS));
-        System.out.println("Collect-all-fruits: " + String.join(", ", TOUR_ALGORITHMS));
+        System.out.println("Sizes: 5, 10, 20, 30, 50 | Five measured runs per algorithm (100 runs total)");
+        System.out.println("Algorithms: " + String.join(", ", PATH_ALGORITHMS));
         System.out.println("Same seeded map for every algorithm; execution order rotates every run.");
 
         BenchmarkReport report = benchmark(progress -> { });
-        System.out.println("\nPOINT-TO-POINT (start -> goal)");
-        printBenchmarkTable(report.rows, "Frontier");
-        System.out.println("\nCOLLECT EVERY FRUIT, THEN GOAL");
-        printBenchmarkTable(report.tourRows, "States");
+        System.out.println("\nBENCHMARK AVERAGES (start -> goal)");
+        printBenchmarkTable(report.rows);
         try {
             List<String> files = exportReport(report);
             System.out.println("\nFiles created in: " + Paths.get(".").toAbsolutePath().normalize());
@@ -350,7 +299,6 @@ public class PacManGame {
 
     BenchmarkReport benchmark(IntConsumer progress) {
         List<BenchmarkRow> rows = new ArrayList<BenchmarkRow>();
-        List<BenchmarkRow> tourRows = new ArrayList<BenchmarkRow>();
         List<BenchmarkTrial> trials = new ArrayList<BenchmarkTrial>();
         int completed = 0;
         for (int size : TEST_SIZES) {
@@ -364,21 +312,12 @@ public class PacManGame {
                     paths[index] = measureSearch(PATH_ALGORITHMS[index], map, map.start, map.goal);
                 }
                 verifyPathTrial(paths);
-                for (SearchResult result : paths) trials.add(new BenchmarkTrial(MODE_PATH, size, seed, run, result));
-
-                SearchResult[] tours = new SearchResult[TOUR_ALGORITHMS.length];
-                for (int i = 0; i < TOUR_ALGORITHMS.length; i++) {
-                    int index = (i + run - 1) % TOUR_ALGORITHMS.length;
-                    tours[index] = measureTour(TOUR_ALGORITHMS[index], map);
-                }
-                verifyTourTrial(tours);
-                for (SearchResult result : tours) trials.add(new BenchmarkTrial(MODE_TOUR, size, seed, run, result));
+                for (SearchResult result : paths) trials.add(new BenchmarkTrial(size, seed, run, result));
             }
-            for (String algorithm : PATH_ALGORITHMS) rows.add(summarizeTrials(MODE_PATH, algorithm, size, trials));
-            for (String algorithm : TOUR_ALGORITHMS) tourRows.add(summarizeTrials(MODE_TOUR, algorithm, size, trials));
+            for (String algorithm : PATH_ALGORITHMS) rows.add(summarizeTrials(algorithm, size, trials));
             progress.accept(++completed * 100 / TEST_SIZES.length);
         }
-        return new BenchmarkReport(rows, tourRows, trials);
+        return new BenchmarkReport(rows, trials);
     }
 
     private static void verifyPathTrial(SearchResult[] results) {
@@ -388,22 +327,6 @@ public class PacManGame {
             if (info(result.algorithm).optimal) {
                 if (optimal >= 0 && optimal != result.pathLength()) {
                     throw new IllegalStateException("The optimal algorithms disagree about the shortest path.");
-                }
-                optimal = result.pathLength();
-            }
-        }
-        for (SearchResult result : results) {
-            if (result.pathLength() < optimal) throw new IllegalStateException(result.algorithm + " beat a proven optimum.");
-        }
-    }
-
-    private static void verifyTourTrial(SearchResult[] results) {
-        int optimal = -1;
-        for (SearchResult result : results) {
-            if (!result.found) throw new IllegalStateException(result.algorithm + " failed to plan a route.");
-            if (info(result.algorithm).optimal) {
-                if (optimal >= 0 && optimal != result.pathLength()) {
-                    throw new IllegalStateException("The exact tour planners disagree.");
                 }
                 optimal = result.pathLength();
             }
@@ -424,10 +347,6 @@ public class PacManGame {
         if (memory) writeSvgGraph(report.rows, PATH_ALGORITHMS, Metric.MEMORY, "pacman_memory_usage.svg", files);
         writeSvgGraph(report.rows, PATH_ALGORITHMS, Metric.VISITED, "pacman_visited_cells.svg", files);
         writeSvgGraph(report.rows, PATH_ALGORITHMS, Metric.PATH, "pacman_path_length.svg", files);
-        writeSvgGraph(report.tourRows, TOUR_ALGORITHMS, Metric.TIME, "pacman_tour_time.svg", files);
-        if (memory) writeSvgGraph(report.tourRows, TOUR_ALGORITHMS, Metric.MEMORY, "pacman_tour_memory.svg", files);
-        writeSvgGraph(report.tourRows, TOUR_ALGORITHMS, Metric.EXTRA, "pacman_tour_states.svg", files);
-        writeSvgGraph(report.tourRows, TOUR_ALGORITHMS, Metric.PATH, "pacman_tour_length.svg", files);
         return files;
     }
 
@@ -435,50 +354,44 @@ public class PacManGame {
         for (int run = 0; run < WARMUP_RUNS; run++) {
             for (String algorithm : PATH_ALGORITHMS) measureSearch(algorithm, map, map.start, map.goal);
         }
-        for (int run = 0; run < TOUR_WARMUP_RUNS; run++) {
-            for (String algorithm : TOUR_ALGORITHMS) measureTour(algorithm, map);
-        }
     }
 
-    private BenchmarkRow summarizeTrials(String mode, String algorithm, int size, List<BenchmarkTrial> trials) {
+    private BenchmarkRow summarizeTrials(String algorithm, int size, List<BenchmarkTrial> trials) {
         long totalNanos = 0L;
         long totalVisited = 0L;
         long totalMemory = 0L;
         long totalPeakFrontier = 0L;
-        long totalStates = 0L;
         int pathLength = -1;
         int count = 0;
         boolean memoryAvailable = true;
         for (BenchmarkTrial trial : trials) {
-            if (trial.size != size || !trial.mode.equals(mode) || !trial.algorithm.equals(algorithm)) continue;
+            if (trial.size != size || !trial.algorithm.equals(algorithm)) continue;
             count++;
             totalNanos += trial.elapsedNanos;
             totalVisited += trial.visitedCells;
             if (trial.allocatedBytes < 0) memoryAvailable = false;
             else totalMemory += trial.allocatedBytes;
             totalPeakFrontier += trial.peakFrontier;
-            totalStates += trial.searchStates;
             pathLength = trial.pathLength;
         }
         if (count != TEST_RUNS) throw new IllegalStateException("Expected five measured trials.");
-        return new BenchmarkRow(mode, size, algorithm,
+        return new BenchmarkRow(size, algorithm,
                 totalNanos / (double) TEST_RUNS / 1_000_000.0,
                 memoryAvailable ? totalMemory / (double) TEST_RUNS / 1024.0 : Double.NaN,
                 totalVisited / (double) TEST_RUNS,
                 totalPeakFrontier / (double) TEST_RUNS,
-                totalStates / (double) TEST_RUNS,
                 pathLength);
     }
 
-    private void printBenchmarkTable(List<BenchmarkRow> rows, String extraName) {
+    private void printBenchmarkTable(List<BenchmarkRow> rows) {
         String border = "+------+--------------+---------------+-------------+----------+----------+--------+";
         System.out.println(border);
-        System.out.printf("| Size | Algorithm    | Avg Time (ms) | Alloc (KiB) | Visited  | %-8s | Path   |%n", extraName);
+        System.out.println("| Size | Algorithm    | Avg Time (ms) | Alloc (KiB) | Visited  | Frontier | Path   |");
         System.out.println(border);
         for (BenchmarkRow row : rows) {
             System.out.printf("| %4d | %-12s | %13.6f | %11s | %8.0f | %8.0f | %6d |%n",
                     row.size, row.algorithm, row.averageTimeMs, memoryText(row.averageMemoryKb),
-                    row.averageVisited, row.extraValue(), row.pathLength);
+                    row.averageVisited, row.averagePeakFrontier, row.pathLength);
         }
         System.out.println(border);
     }
@@ -486,15 +399,13 @@ public class PacManGame {
     private void writeCsvFiles(BenchmarkReport report, List<String> files) throws IOException {
         try (PrintWriter writer = new PrintWriter(Files.newBufferedWriter(
                 Paths.get("pacman_performance.csv"), StandardCharsets.UTF_8))) {
-            writer.println("mode,size,algorithm,runs,average_time_ms,average_allocated_kib,"
-                    + "average_visited_cells,average_peak_frontier,average_search_states,path_length,optimal");
-            List<BenchmarkRow> all = new ArrayList<BenchmarkRow>(report.rows);
-            all.addAll(report.tourRows);
-            for (BenchmarkRow row : all) {
-                writer.printf(Locale.US, "%s,%d,%s,%d,%.6f,%s,%.2f,%.2f,%.2f,%d,%s%n",
-                        row.mode, row.size, row.algorithm, TEST_RUNS, row.averageTimeMs,
+            writer.println("size,algorithm,runs,average_time_ms,average_allocated_kib,"
+                    + "average_visited_cells,average_peak_frontier,path_length,optimal");
+            for (BenchmarkRow row : report.rows) {
+                writer.printf(Locale.US, "%d,%s,%d,%.6f,%s,%.2f,%.2f,%d,%s%n",
+                        row.size, row.algorithm, TEST_RUNS, row.averageTimeMs,
                         memoryCsv(row.averageMemoryKb), row.averageVisited,
-                        row.averagePeakFrontier, row.averageStates, row.pathLength, info(row.algorithm).optimal);
+                        row.averagePeakFrontier, row.pathLength, info(row.algorithm).optimal);
             }
         }
         files.add("pacman_performance.csv");
@@ -502,8 +413,6 @@ public class PacManGame {
         writeMetricCsv(report.rows, PATH_ALGORITHMS, Metric.MEMORY, "pacman_memory_graph.csv", files);
         writeMetricCsv(report.rows, PATH_ALGORITHMS, Metric.VISITED, "pacman_visited_graph.csv", files);
         writeMetricCsv(report.rows, PATH_ALGORITHMS, Metric.PATH, "pacman_path_graph.csv", files);
-        writeMetricCsv(report.tourRows, TOUR_ALGORITHMS, Metric.TIME, "pacman_tour_time_graph.csv", files);
-        writeMetricCsv(report.tourRows, TOUR_ALGORITHMS, Metric.PATH, "pacman_tour_length_graph.csv", files);
     }
 
     private void writeMetricCsv(List<BenchmarkRow> rows, String[] algorithms, Metric metric,
@@ -539,12 +448,12 @@ public class PacManGame {
     private void writeRawTrials(List<BenchmarkTrial> trials) throws IOException {
         try (PrintWriter writer = new PrintWriter(Files.newBufferedWriter(
                 Paths.get("pacman_raw_runs.csv"), StandardCharsets.UTF_8))) {
-            writer.println("mode,size,seed,run,algorithm,elapsed_ns,allocated_bytes,visited_cells,peak_frontier,search_states,path_length");
+            writer.println("size,seed,run,algorithm,elapsed_ns,allocated_bytes,visited_cells,peak_frontier,path_length");
             for (BenchmarkTrial trial : trials) {
-                writer.printf(Locale.US, "%s,%d,%d,%d,%s,%d,%s,%d,%d,%d,%d%n",
-                        trial.mode, trial.size, trial.seed, trial.run, trial.algorithm, trial.elapsedNanos,
+                writer.printf(Locale.US, "%d,%d,%d,%s,%d,%s,%d,%d,%d%n",
+                        trial.size, trial.seed, trial.run, trial.algorithm, trial.elapsedNanos,
                         trial.allocatedBytes < 0 ? "" : Long.toString(trial.allocatedBytes),
-                        trial.visitedCells, trial.peakFrontier, trial.searchStates, trial.pathLength);
+                        trial.visitedCells, trial.peakFrontier, trial.pathLength);
             }
         }
     }
@@ -563,10 +472,6 @@ public class PacManGame {
             case "A*": return "#FFDD37";
             case "DFS": return "#FF6EC7";
             case "Greedy": return "#FF9F43";
-            case "Bi-BFS": return "#4ADE80";
-            case "Backtracking": return "#FF535B";
-            case "Held-Karp": return "#C084FC";
-            case "Greedy NN": return "#FF9F43";
             default: return "#FFFFFF";
         }
     }
@@ -581,7 +486,6 @@ public class PacManGame {
         final int bottom = 85;
         final int graphWidth = width - left - right;
         final int graphHeight = height - top - bottom;
-        boolean tour = isTourAlgorithm(algorithms[0]);
 
         double maximum = 0.0;
         for (BenchmarkRow row : rows) maximum = Math.max(maximum, metric.of(row));
@@ -595,7 +499,7 @@ public class PacManGame {
         svg.append("<rect width=\"100%\" height=\"100%\" fill=\"#05060f\"/>\n");
         svg.append("<style>text{font-family:Consolas,Menlo,monospace;fill:#f5f5f5}.muted{fill:#b7b7b7}"
                 + ".grid{stroke:#23263a;stroke-width:1}.axis{stroke:#315eff;stroke-width:2}</style>\n");
-        String title = (tour ? "Collect all fruits: " : "Start to goal: ") + "Input Size vs. " + metric.title;
+        String title = "Pac-Man Search: Input Size vs. " + metric.title;
         svg.append(String.format(Locale.US,
                 "<text x=\"%d\" y=\"38\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"bold\" fill=\"#FFDD37\">%s</text>%n",
                 (left + graphWidth / 2), title));
@@ -670,18 +574,8 @@ public class PacManGame {
     // ---------------------------------------------------------------------
 
     SearchResult measureSearch(String algorithm, GameMap map, Position start, Position goal) {
-        if (isTourAlgorithm(algorithm)) throw new IllegalArgumentException("Use measureTour for " + algorithm);
         info(algorithm); // validates the name before any timing starts
         return measure(() -> search(algorithm, map, start, goal));
-    }
-
-    SearchResult measureTour(String algorithm, GameMap map) {
-        return measureTour(algorithm, map, map.start, map.goal, map.items);
-    }
-
-    SearchResult measureTour(String algorithm, GameMap map, Position start, Position goal, List<Position> items) {
-        if (!isTourAlgorithm(algorithm)) throw new IllegalArgumentException("Unknown tour planner: " + algorithm);
-        return measure(() -> tour(algorithm, map, start, goal, items));
     }
 
     private SearchResult measure(Supplier<SearchResult> work) {
@@ -698,10 +592,9 @@ public class PacManGame {
     SearchResult search(String algorithm, GameMap map, Position start, Position goal) {
         switch (algorithm) {
             case "BFS": return bfs(map, start, goal);
-            case "DFS": return dfs(map, start, goal);
             case "A*": return aStar(map, start, goal);
+            case "DFS": return dfs(map, start, goal);
             case "Greedy": return greedyBestFirst(map, start, goal);
-            case "Bi-BFS": return bidirectionalBfs(map, start, goal);
             default: throw new IllegalArgumentException("Unknown search algorithm: " + algorithm);
         }
     }
@@ -890,89 +783,6 @@ public class PacManGame {
                 closed, expansionOrder, visitedCells, peakFrontier);
     }
 
-    /**
-     * Bidirectional BFS grows one BFS tree from the start and one from the goal,
-     * always expanding a whole layer of the smaller frontier. When a layer
-     * touches the other tree, the cheapest meeting found in that layer is a
-     * shortest route, so the search stops after finishing that layer.
-     */
-    SearchResult bidirectionalBfs(GameMap map, Position start, Position goal) {
-        validateEndpoints(map, start, goal);
-        int size = map.size;
-        boolean[][] visited = new boolean[size][size];
-        List<Position> expansionOrder = new ArrayList<Position>();
-        if (start.equals(goal)) {
-            visited[start.row][start.col] = true;
-            expansionOrder.add(start);
-            return new SearchResult("Bi-BFS", true, Collections.singletonList(start), visited, expansionOrder, 1, 1);
-        }
-        int[][] distF = new int[size][size];
-        int[][] distB = new int[size][size];
-        for (int r = 0; r < size; r++) {
-            Arrays.fill(distF[r], -1);
-            Arrays.fill(distB[r], -1);
-        }
-        Position[][] parentF = new Position[size][size];
-        Position[][] parentB = new Position[size][size];
-        ArrayDeque<Position> frontF = new ArrayDeque<Position>();
-        ArrayDeque<Position> frontB = new ArrayDeque<Position>();
-        frontF.add(start);
-        frontB.add(goal);
-        distF[start.row][start.col] = 0;
-        distB[goal.row][goal.col] = 0;
-        int visitedCells = 0;
-        int peakFrontier = 2;
-        int best = Integer.MAX_VALUE;
-        Position meetFrom = null; // expanded cell on the side that found the meeting
-        Position meetTo = null;   // neighbour already owned by the other side
-        boolean meetForward = true;
-
-        while (!frontF.isEmpty() && !frontB.isEmpty() && meetFrom == null) {
-            boolean forward = frontF.size() <= frontB.size();
-            ArrayDeque<Position> front = forward ? frontF : frontB;
-            int[][] mine = forward ? distF : distB;
-            int[][] other = forward ? distB : distF;
-            Position[][] parent = forward ? parentF : parentB;
-            int layer = front.size();
-            for (int i = 0; i < layer; i++) {
-                Position current = front.removeFirst();
-                visited[current.row][current.col] = true;
-                expansionOrder.add(current);
-                visitedCells++;
-                for (int[] direction : DIRECTIONS) {
-                    int nextRow = current.row + direction[0];
-                    int nextCol = current.col + direction[1];
-                    if (!map.isWalkable(nextRow, nextCol) || mine[nextRow][nextCol] >= 0) continue;
-                    if (other[nextRow][nextCol] >= 0) {
-                        int length = mine[current.row][current.col] + 1 + other[nextRow][nextCol];
-                        if (length < best) {
-                            best = length;
-                            meetFrom = current;
-                            meetTo = new Position(nextRow, nextCol);
-                            meetForward = forward;
-                        }
-                        continue;
-                    }
-                    mine[nextRow][nextCol] = mine[current.row][current.col] + 1;
-                    parent[nextRow][nextCol] = current;
-                    front.addLast(new Position(nextRow, nextCol));
-                }
-            }
-            peakFrontier = Math.max(peakFrontier, frontF.size() + frontB.size());
-        }
-        if (meetFrom == null) {
-            return new SearchResult("Bi-BFS", false, Collections.<Position>emptyList(),
-                    visited, expansionOrder, visitedCells, peakFrontier);
-        }
-        Position forwardEnd = meetForward ? meetFrom : meetTo;
-        Position backwardEnd = meetForward ? meetTo : meetFrom;
-        List<Position> path = new ArrayList<Position>();
-        for (Position p = forwardEnd; p != null; p = parentF[p.row][p.col]) path.add(p);
-        Collections.reverse(path);
-        for (Position p = backwardEnd; p != null; p = parentB[p.row][p.col]) path.add(p);
-        return new SearchResult("Bi-BFS", true, path, visited, expansionOrder, visitedCells, peakFrontier);
-    }
-
     private void validateEndpoints(GameMap map, Position start, Position goal) {
         if (!map.isWalkable(start.row, start.col) || !map.isWalkable(goal.row, goal.col)) {
             throw new IllegalArgumentException("Start and goal must be walkable cells.");
@@ -995,281 +805,6 @@ public class PacManGame {
 
     static int manhattan(Position first, Position second) {
         return Math.abs(first.row - second.row) + Math.abs(first.col - second.col);
-    }
-
-    // ---------------------------------------------------------------------
-    // Collect-every-fruit planners
-    // ---------------------------------------------------------------------
-
-    SearchResult tour(String algorithm, GameMap map) {
-        return tour(algorithm, map, map.start, map.goal, map.items);
-    }
-
-    /**
-     * Plans a route that starts at {@code start}, eats every item, and ends at
-     * {@code goal}. Backtracking and Held-Karp are exact; Greedy NN is a fast
-     * heuristic. Visited cells count every BFS expansion the planner needed.
-     */
-    SearchResult tour(String algorithm, GameMap map, Position start, Position goal, List<Position> items) {
-        validateEndpoints(map, start, goal);
-        for (Position item : items) {
-            if (!map.isWalkable(item.row, item.col)) throw new IllegalArgumentException("Items must be on walkable cells.");
-        }
-        switch (algorithm) {
-            case "Backtracking": return exactTour(algorithm, map, start, goal, items, false);
-            case "Held-Karp": return exactTour(algorithm, map, start, goal, items, true);
-            case "Greedy NN": return greedyTour(map, start, goal, items);
-            default: throw new IllegalArgumentException("Unknown tour planner: " + algorithm);
-        }
-    }
-
-    private SearchResult exactTour(String name, GameMap map, Position start, Position goal,
-            List<Position> items, boolean dynamicProgramming) {
-        Trace trace = new Trace(map.size);
-        int k = items.size();
-        Position[] keys = new Position[k + 2];
-        keys[0] = start;
-        for (int i = 0; i < k; i++) keys[i + 1] = items.get(i);
-        keys[k + 1] = goal;
-        Field[] fields = new Field[k + 1];
-        for (int i = 0; i <= k; i++) fields[i] = bfsField(map, keys[i], null, trace);
-        int[][] d = new int[k + 2][k + 2];
-        for (int i = 0; i <= k; i++) {
-            for (int j = 0; j <= k + 1; j++) {
-                d[i][j] = fields[i].dist[keys[j].row * map.size + keys[j].col];
-                if (d[i][j] < 0) return trace.result(name, false, Collections.<Position>emptyList(),
-                        Collections.<Position>emptyList(), 0);
-            }
-        }
-        int[] order;
-        long states;
-        if (dynamicProgramming) {
-            HeldKarp solver = new HeldKarp(d, k);
-            order = solver.order;
-            states = solver.states;
-        } else {
-            BranchAndBound solver = new BranchAndBound(d, k);
-            order = solver.bestOrder;
-            states = solver.states;
-        }
-        List<Position> path = new ArrayList<Position>();
-        path.add(start);
-        List<Position> itemOrder = new ArrayList<Position>();
-        int from = 0;
-        for (int step = 0; step <= k; step++) {
-            int to = step < k ? order[step] + 1 : k + 1;
-            appendSegment(path, fields[from], map.size, keys[to]);
-            if (step < k) itemOrder.add(keys[to]);
-            from = to;
-        }
-        return trace.result(name, true, path, itemOrder, states);
-    }
-
-    /** Repeated early-exit BFS: walk to whichever uneaten fruit is nearest. */
-    private SearchResult greedyTour(GameMap map, Position start, Position goal, List<Position> items) {
-        Trace trace = new Trace(map.size);
-        int size = map.size;
-        boolean[] targets = new boolean[size * size];
-        int remaining = 0;
-        for (Position item : items) {
-            int index = item.row * size + item.col;
-            if (!targets[index]) { targets[index] = true; remaining++; }
-        }
-        List<Position> path = new ArrayList<Position>();
-        path.add(start);
-        List<Position> itemOrder = new ArrayList<Position>();
-        Position current = start;
-        long states = 0;
-        while (remaining > 0) {
-            states += remaining; // every uneaten fruit is a candidate at this decision
-            Field field = bfsField(map, current, targets, trace);
-            if (field.found < 0) return trace.result("Greedy NN", false, Collections.<Position>emptyList(), itemOrder, states);
-            Position next = new Position(field.found / size, field.found % size);
-            appendSegment(path, field, size, next);
-            targets[field.found] = false;
-            remaining--;
-            itemOrder.add(next);
-            current = next;
-        }
-        boolean[] goalOnly = new boolean[size * size];
-        goalOnly[goal.row * size + goal.col] = true;
-        Field toGoal = bfsField(map, current, goalOnly, trace);
-        states++;
-        if (toGoal.found < 0) return trace.result("Greedy NN", false, Collections.<Position>emptyList(), itemOrder, states);
-        appendSegment(path, toGoal, size, goal);
-        return trace.result("Greedy NN", true, path, itemOrder, states);
-    }
-
-    /** BFS over flat indexes. With {@code stopAt}, it exits when it pops a marked cell. */
-    private Field bfsField(GameMap map, Position source, boolean[] stopAt, Trace trace) {
-        int size = map.size;
-        int cells = size * size;
-        int[] dist = new int[cells];
-        int[] parent = new int[cells];
-        Arrays.fill(dist, -1);
-        int[] queue = new int[cells];
-        int head = 0;
-        int tail = 0;
-        int origin = source.row * size + source.col;
-        queue[tail++] = origin;
-        dist[origin] = 0;
-        parent[origin] = -1;
-        while (head < tail) {
-            int current = queue[head++];
-            int row = current / size;
-            int col = current % size;
-            trace.expand(row, col);
-            if (stopAt != null && stopAt[current]) return new Field(dist, parent, current);
-            for (int[] direction : DIRECTIONS) {
-                int nextRow = row + direction[0];
-                int nextCol = col + direction[1];
-                if (!map.isWalkable(nextRow, nextCol)) continue;
-                int next = nextRow * size + nextCol;
-                if (dist[next] >= 0) continue;
-                dist[next] = dist[current] + 1;
-                parent[next] = current;
-                queue[tail++] = next;
-            }
-            trace.frontier(tail - head);
-        }
-        return new Field(dist, parent, -1);
-    }
-
-    private static void appendSegment(List<Position> path, Field field, int size, Position target) {
-        List<Position> segment = new ArrayList<Position>();
-        for (int index = target.row * size + target.col; index >= 0; index = field.parent[index]) {
-            segment.add(new Position(index / size, index % size));
-        }
-        Collections.reverse(segment);
-        for (int i = 1; i < segment.size(); i++) path.add(segment.get(i));
-    }
-
-    /** Depth-first search over fruit orders, pruned with a triangle-inequality bound. */
-    private static final class BranchAndBound {
-        final int[][] d;
-        final int k;
-        final int[] current;
-        final boolean[] used;
-        int[] bestOrder;
-        int best = Integer.MAX_VALUE;
-        long states;
-
-        BranchAndBound(int[][] d, int k) {
-            this.d = d;
-            this.k = k;
-            current = new int[k];
-            used = new boolean[k];
-            bestOrder = new int[k];
-            search(0, 0, 0);
-        }
-
-        private void search(int depth, int at, int cost) {
-            states++;
-            // Lower bound: whatever fruits remain, the route still has to reach the goal.
-            if (cost + d[at][k + 1] >= best) return;
-            if (depth == k) {
-                best = cost + d[at][k + 1];
-                bestOrder = current.clone();
-                return;
-            }
-            // Try nearer fruits first so a good bound is found early.
-            int[] candidates = new int[k - depth];
-            int count = 0;
-            for (int j = 0; j < k; j++) if (!used[j]) candidates[count++] = j;
-            for (int i = 1; i < count; i++) {
-                int value = candidates[i];
-                int position = i - 1;
-                while (position >= 0 && d[at][candidates[position] + 1] > d[at][value + 1]) {
-                    candidates[position + 1] = candidates[position];
-                    position--;
-                }
-                candidates[position + 1] = value;
-            }
-            for (int i = 0; i < count; i++) {
-                int j = candidates[i];
-                used[j] = true;
-                current[depth] = j;
-                search(depth + 1, j + 1, cost + d[at][j + 1]);
-                used[j] = false;
-            }
-        }
-    }
-
-    /** Held-Karp: dp[mask][i] is the cheapest walk from start that eats exactly mask and ends on fruit i. */
-    private static final class HeldKarp {
-        final int[] order;
-        long states;
-
-        HeldKarp(int[][] d, int k) {
-            order = new int[k];
-            if (k == 0) return;
-            int full = 1 << k;
-            int infinity = Integer.MAX_VALUE / 4;
-            int[][] dp = new int[full][k];
-            int[][] previous = new int[full][k];
-            for (int[] row : dp) Arrays.fill(row, infinity);
-            for (int i = 0; i < k; i++) {
-                dp[1 << i][i] = d[0][i + 1];
-                previous[1 << i][i] = -1;
-                states++;
-            }
-            for (int mask = 1; mask < full; mask++) {
-                for (int i = 0; i < k; i++) {
-                    if ((mask & (1 << i)) == 0 || dp[mask][i] >= infinity) continue;
-                    for (int j = 0; j < k; j++) {
-                        if ((mask & (1 << j)) != 0) continue;
-                        int next = mask | (1 << j);
-                        int cost = dp[mask][i] + d[i + 1][j + 1];
-                        states++;
-                        if (cost < dp[next][j]) {
-                            dp[next][j] = cost;
-                            previous[next][j] = i;
-                        }
-                    }
-                }
-            }
-            int bestEnd = 0;
-            int best = infinity;
-            for (int i = 0; i < k; i++) {
-                int cost = dp[full - 1][i] + d[i + 1][k + 1];
-                states++;
-                if (cost < best) { best = cost; bestEnd = i; }
-            }
-            int mask = full - 1;
-            int at = bestEnd;
-            for (int step = k - 1; step >= 0; step--) {
-                order[step] = at;
-                int before = previous[mask][at];
-                mask &= ~(1 << at);
-                at = before;
-            }
-        }
-    }
-
-    private static final class Field {
-        final int[] dist;
-        final int[] parent;
-        final int found;
-        Field(int[] dist, int[] parent, int found) { this.dist = dist; this.parent = parent; this.found = found; }
-    }
-
-    /** Collects every expansion across all BFS runs for the visualizer and metrics. */
-    private static final class Trace {
-        final boolean[][] grid;
-        final List<Position> order = new ArrayList<Position>();
-        int peakFrontier;
-        Trace(int size) { grid = new boolean[size][size]; }
-        void expand(int row, int col) {
-            grid[row][col] = true;
-            order.add(new Position(row, col));
-        }
-        void frontier(int value) { peakFrontier = Math.max(peakFrontier, value); }
-        SearchResult result(String name, boolean found, List<Position> path, List<Position> items, long states) {
-            SearchResult result = new SearchResult(name, found, path, grid, order, order.size(), peakFrontier);
-            result.itemOrder = Collections.unmodifiableList(items);
-            result.searchStates = states;
-            return result;
-        }
     }
 
     // ---------------------------------------------------------------------
@@ -1371,15 +906,13 @@ public class PacManGame {
     // ---------------------------------------------------------------------
 
     private void showComplexityGuide() {
-        System.out.println("\nALGORITHM SELECTION AND COMPLEXITY (V = cells, E <= 4V, K = fruits)");
+        System.out.println("\nALGORITHM SELECTION AND COMPLEXITY (V = cells, E <= 4V)");
         for (String algorithm : PATH_ALGORITHMS) printInfo(algorithm);
-        for (String algorithm : TOUR_ALGORITHMS) printInfo(algorithm);
         System.out.println("\nNotes");
-        System.out.println("- Manhattan distance is admissible AND consistent for unit-cost moves, so A* stays optimal.");
-        System.out.println("- Greedy uses only h(n): fewer expansions, no optimality guarantee.");
-        System.out.println("- Bi-BFS explores two balls of radius ~L/2 instead of one of radius L.");
-        System.out.println("- Exact fruit planners first run one BFS per key point to build a distance matrix.");
-        System.out.println("- Fewer visited cells do not always mean lower time: queue overhead matters.");
+        System.out.println("- BFS and A* are optimal on unit-cost grids; Manhattan distance is admissible and consistent.");
+        System.out.println("- DFS uses a LIFO stack instead of BFS's FIFO queue, so it finds a path without guaranteeing shortest length.");
+        System.out.println("- Greedy uses h(n) only (A* without g), often expanding fewer cells but risking detours.");
+        System.out.println("- Fewer visited cells do not always mean lower time: PriorityQueue overhead matters.");
         System.out.println("Measurement: nanoTime for time; ThreadMXBean for allocated heap bytes.");
     }
 
@@ -1569,9 +1102,6 @@ public class PacManGame {
         final int peakFrontier;
         long allocatedBytes = -1L;
         long elapsedNanos;
-        /** Tour planners only: fruit visiting order and search states explored. */
-        List<Position> itemOrder = Collections.emptyList();
-        long searchStates;
 
         SearchResult(String algorithm, boolean found, List<Position> path,
                 boolean[][] visitedGrid, List<Position> expansionOrder,
@@ -1592,7 +1122,6 @@ public class PacManGame {
 
     /** Stores each actual measured run without retaining its search arrays. */
     private static final class BenchmarkTrial {
-        final String mode;
         final int size;
         final long seed;
         final int run;
@@ -1601,11 +1130,9 @@ public class PacManGame {
         final long allocatedBytes;
         final int visitedCells;
         final int peakFrontier;
-        final long searchStates;
         final int pathLength;
 
-        BenchmarkTrial(String mode, int size, long seed, int run, SearchResult result) {
-            this.mode = mode;
+        BenchmarkTrial(int size, long seed, int run, SearchResult result) {
             this.size = size;
             this.seed = seed;
             this.run = run;
@@ -1614,7 +1141,6 @@ public class PacManGame {
             this.allocatedBytes = result.allocatedBytes;
             this.visitedCells = result.visitedCells;
             this.peakFrontier = result.peakFrontier;
-            this.searchStates = result.searchStates;
             this.pathLength = result.pathLength();
         }
     }
@@ -1658,8 +1184,7 @@ public class PacManGame {
         TIME("Average Execution Time", "Average time (ms)", "time_ms"),
         MEMORY("Memory Allocated", "Average allocated memory (KiB)", "allocated_kib"),
         VISITED("Visited Cells", "Average cells expanded", "visited_cells"),
-        PATH("Path Length", "Route length (moves)", "path_moves"),
-        EXTRA("Search States", "Search states explored", "search_states");
+        PATH("Path Length", "Route length (moves)", "path_moves");
 
         final String title;
         final String axis;
@@ -1676,8 +1201,7 @@ public class PacManGame {
                 case TIME: return row.averageTimeMs;
                 case MEMORY: return row.averageMemoryKb;
                 case VISITED: return row.averageVisited;
-                case PATH: return row.pathLength;
-                default: return row.extraValue();
+                default: return row.pathLength;
             }
         }
 
@@ -1689,15 +1213,11 @@ public class PacManGame {
     }
 
     static final class BenchmarkReport {
-        /** Point-to-point rows: one per size and path algorithm. */
         final List<BenchmarkRow> rows;
-        /** Collect-every-fruit rows: one per size and tour planner. */
-        final List<BenchmarkRow> tourRows;
         private final List<BenchmarkTrial> trials;
 
-        BenchmarkReport(List<BenchmarkRow> rows, List<BenchmarkRow> tourRows, List<BenchmarkTrial> trials) {
+        BenchmarkReport(List<BenchmarkRow> rows, List<BenchmarkTrial> trials) {
             this.rows = Collections.unmodifiableList(rows);
-            this.tourRows = Collections.unmodifiableList(tourRows);
             this.trials = trials;
         }
 
@@ -1705,33 +1225,24 @@ public class PacManGame {
     }
 
     static final class BenchmarkRow {
-        final String mode;
         final int size;
         final String algorithm;
         final double averageTimeMs;
         final double averageMemoryKb;
         final double averageVisited;
         final double averagePeakFrontier;
-        final double averageStates;
         final int pathLength;
 
-        BenchmarkRow(String mode, int size, String algorithm, double averageTimeMs,
+        BenchmarkRow(int size, String algorithm, double averageTimeMs,
                 double averageMemoryKb, double averageVisited,
-                double averagePeakFrontier, double averageStates, int pathLength) {
-            this.mode = mode;
+                double averagePeakFrontier, int pathLength) {
             this.size = size;
             this.algorithm = algorithm;
             this.averageTimeMs = averageTimeMs;
             this.averageMemoryKb = averageMemoryKb;
             this.averageVisited = averageVisited;
             this.averagePeakFrontier = averagePeakFrontier;
-            this.averageStates = averageStates;
             this.pathLength = pathLength;
-        }
-
-        /** Peak frontier for point-to-point rows; search states for tour rows. */
-        double extraValue() {
-            return MODE_TOUR.equals(mode) ? averageStates : averagePeakFrontier;
         }
     }
 }

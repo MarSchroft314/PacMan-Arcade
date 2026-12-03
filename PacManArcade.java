@@ -195,7 +195,7 @@ public final class PacManArcade extends JFrame {
         JPanel top = panel(new BorderLayout(20, 8));
         JPanel brand = panel(new BorderLayout(0, 5));
         brand.add(label("PAC-MAN", YELLOW, PIXEL.deriveFont(25f)), BorderLayout.NORTH);
-        brand.add(label("Neo-Arcade · 8 Pathfinding & Tour Algorithms", MUTED, SMALL), BorderLayout.SOUTH);
+        brand.add(label("Neo-Arcade · 4 Pathfinding Algorithms (BFS, A*, DFS, Greedy)", MUTED, SMALL), BorderLayout.SOUTH);
         top.add(brand, BorderLayout.WEST);
 
         JPanel nav = panel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
@@ -396,7 +396,7 @@ public final class PacManArcade extends JFrame {
         chase.setPreferredSize(new Dimension(256, 60));
         chase.setMaximumSize(new Dimension(256, 60));
         chase.setAlignmentX(0);
-        String[] behavior = {"Direct chase", "4 cells ahead", "Meet-in-middle", "Greedy ambush"};
+        String[] behavior = {"Direct chase", "4 cells ahead", "Stack depth-first", "Greedy ambush"};
         for (int i = 0; i < model.ghosts.length; i++) {
             final int index = i;
             ArcadeModel.Ghost gRef = model.ghosts[i];
@@ -1004,23 +1004,20 @@ public final class PacManArcade extends JFrame {
     final class SearchPage extends JPanel {
         final JComboBox<String> sizes = new JComboBox<>(new String[] {"Arcade · 21×21", "5×5", "10×10", "20×20", "30×30", "50×50"});
         final JSpinner speed = new JSpinner(new SpinnerNumberModel(5, 1, 60, 1));
-        final PillToggle modeToggle = new PillToggle("Start → Goal (5)", "Collect Fruits → Goal (3)");
-        final PillToggle viewToggle = new PillToggle("Race All", "Compare 2");
-        final JComboBox<String> leftAlgoCombo = new JComboBox<>();
-        final JComboBox<String> rightAlgoCombo = new JComboBox<>();
+        final PillToggle viewToggle = new PillToggle("Race All (4)", "Compare 2");
+        final JComboBox<String> leftAlgoCombo = new JComboBox<>(PacManGame.PATH_ALGORITHMS);
+        final JComboBox<String> rightAlgoCombo = new JComboBox<>(PacManGame.PATH_ALGORITHMS);
         final JPanel compareSelectors = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         final ArcadeButton newMazeBtn = new ArcadeButton("New maze", ButtonStyle.SECONDARY, this::newMaze);
         final ArcadeButton animate = new ArcadeButton("Animate", ButtonStyle.GOLD, this::animateSearches);
 
         final Map<String, SearchCanvas> raceCanvases = new LinkedHashMap<>();
-        final SearchCanvas leftCanvas = new SearchCanvas("BFS", true);
-        final SearchCanvas rightCanvas = new SearchCanvas("A*", false);
-        final SearchCanvas bfsCanvasProxy;
-        final SearchCanvas starCanvasProxy;
+        final SearchCanvas leftCanvas = new SearchCanvas("BFS");
+        final SearchCanvas rightCanvas = new SearchCanvas("A*");
 
         final CardLayout viewCards = new CardLayout();
         final JPanel canvasHost = panel(viewCards);
-        final JPanel raceHost = panel(new BorderLayout());
+        final JPanel raceHost = panel(new GridLayout(2, 2, 12, 12));
         final JPanel compareHost = panel(new GridLayout(1, 2, 16, 0));
 
         final JLabel summary = label("", MUTED, SMALL);
@@ -1030,22 +1027,19 @@ public final class PacManArcade extends JFrame {
         PacManGame.GameMap searchMap;
         PacManGame.Position start;
         PacManGame.Position goal;
-        List<PacManGame.Position> tourItems = java.util.Collections.emptyList();
-        boolean tourMode;
         boolean compareMode;
         String focusedAlgorithm = "BFS";
         int revealed;
         boolean playing;
         long seed = 2026;
         long lastAdvance;
-        private boolean syncingCombos;
 
         SearchPage() {
             super(new BorderLayout(0, 10));
             setBackground(GROUND);
 
             for (String algo : PacManGame.PATH_ALGORITHMS) {
-                SearchCanvas canvas = new SearchCanvas(algo, false);
+                SearchCanvas canvas = new SearchCanvas(algo);
                 canvas.addMouseListener(new MouseAdapter() {
                     @Override public void mousePressed(MouseEvent e) {
                         focusedAlgorithm = algo;
@@ -1053,25 +1047,14 @@ public final class PacManArcade extends JFrame {
                     }
                 });
                 raceCanvases.put(algo, canvas);
+                raceHost.add(canvas);
             }
-            for (String algo : PacManGame.TOUR_ALGORITHMS) {
-                SearchCanvas canvas = new SearchCanvas(algo, false);
-                canvas.addMouseListener(new MouseAdapter() {
-                    @Override public void mousePressed(MouseEvent e) {
-                        focusedAlgorithm = algo;
-                        sync();
-                    }
-                });
-                raceCanvases.put(algo, canvas);
-            }
-            bfsCanvasProxy = raceCanvases.get("BFS");
-            starCanvasProxy = raceCanvases.get("A*");
 
             JPanel top = cardPanel(new BorderLayout(0, 8), 10, 14);
             JPanel headRow = panel(new BorderLayout(12, 0));
             headRow.setOpaque(false);
             headRow.add(label("Watch the algorithms work.", INK, BOLD.deriveFont(20f)), BorderLayout.WEST);
-            headRow.add(label("Compare BFS & A* against extra algorithms on identical mazes.", MUTED, SMALL), BorderLayout.EAST);
+            headRow.add(label("2×2 Matrix: BFS & A* (optimal) vs. DFS & Greedy (non-optimal).", MUTED, SMALL), BorderLayout.EAST);
             top.add(headRow, BorderLayout.NORTH);
 
             JPanel controls = panel(new GridLayout(2, 1, 0, 8));
@@ -1079,8 +1062,6 @@ public final class PacManArcade extends JFrame {
 
             JPanel row1 = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
             row1.setOpaque(false);
-            modeToggle.onSelect(idx -> setMode(idx == 1));
-            row1.add(modeToggle);
             viewToggle.onSelect(idx -> setCompareMode(idx == 1));
             row1.add(viewToggle);
             row1.add(label("Playfield", MUTED, SMALL_BOLD));
@@ -1109,14 +1090,12 @@ public final class PacManArcade extends JFrame {
             row2.add(speed);
 
             compareSelectors.setOpaque(false);
-            styleCombo(leftAlgoCombo, 120, 32);
-            styleCombo(rightAlgoCombo, 120, 32);
-            leftAlgoCombo.addActionListener(e -> {
-                if (!syncingCombos) prepareCompare();
-            });
-            rightAlgoCombo.addActionListener(e -> {
-                if (!syncingCombos) prepareCompare();
-            });
+            styleCombo(leftAlgoCombo, 110, 32);
+            styleCombo(rightAlgoCombo, 110, 32);
+            leftAlgoCombo.setSelectedItem("BFS");
+            rightAlgoCombo.setSelectedItem("A*");
+            leftAlgoCombo.addActionListener(e -> prepareCompare());
+            rightAlgoCombo.addActionListener(e -> prepareCompare());
             compareSelectors.add(label("Left", MUTED, SMALL));
             compareSelectors.add(leftAlgoCombo);
             compareSelectors.add(label("Right", MUTED, SMALL));
@@ -1143,18 +1122,6 @@ public final class PacManArcade extends JFrame {
             notes.add(explanations, BorderLayout.CENTER);
             add(notes, BorderLayout.SOUTH);
 
-            populateAlgoCombos();
-            rebuildRaceGrid();
-            prepare();
-        }
-
-        void setMode(boolean tour) {
-            if (this.tourMode == tour) return;
-            this.tourMode = tour;
-            modeToggle.setSelectedIndex(tour ? 1 : 0);
-            focusedAlgorithm = tour ? PacManGame.TOUR_ALGORITHMS[0] : PacManGame.PATH_ALGORITHMS[0];
-            populateAlgoCombos();
-            rebuildRaceGrid();
             prepare();
         }
 
@@ -1169,45 +1136,6 @@ public final class PacManArcade extends JFrame {
 
         SearchCanvas canvasFor(String algorithm) {
             return raceCanvases.get(algorithm);
-        }
-
-        private void populateAlgoCombos() {
-            syncingCombos = true;
-            leftAlgoCombo.removeAllItems();
-            rightAlgoCombo.removeAllItems();
-            String[] pool = tourMode ? PacManGame.TOUR_ALGORITHMS : PacManGame.PATH_ALGORITHMS;
-            for (String algo : pool) {
-                leftAlgoCombo.addItem(algo);
-                rightAlgoCombo.addItem(algo);
-            }
-            leftAlgoCombo.setSelectedIndex(0);
-            rightAlgoCombo.setSelectedIndex(pool.length > 1 ? 1 : 0);
-            syncingCombos = false;
-        }
-
-        private void rebuildRaceGrid() {
-            raceHost.removeAll();
-            if (!tourMode) {
-                JPanel grid = panel(new GridLayout(2, 1, 0, 10));
-                JPanel topRow = panel(new GridLayout(1, 3, 12, 0));
-                topRow.add(raceCanvases.get("BFS"));
-                topRow.add(raceCanvases.get("A*"));
-                topRow.add(raceCanvases.get("Bi-BFS"));
-                JPanel botRow = panel(new GridLayout(1, 2, 12, 0));
-                botRow.add(raceCanvases.get("DFS"));
-                botRow.add(raceCanvases.get("Greedy"));
-                grid.add(topRow);
-                grid.add(botRow);
-                raceHost.add(grid, BorderLayout.CENTER);
-            } else {
-                JPanel row = panel(new GridLayout(1, 3, 12, 0));
-                for (String algo : PacManGame.TOUR_ALGORITHMS) {
-                    row.add(raceCanvases.get(algo));
-                }
-                raceHost.add(row, BorderLayout.CENTER);
-            }
-            raceHost.revalidate();
-            raceHost.repaint();
         }
 
         void newMaze() {
@@ -1225,24 +1153,15 @@ public final class PacManArcade extends JFrame {
                 searchMap = model.map;
                 start = model.player.position();
                 goal = model.exit;
-                tourItems = model.tourTargets();
             } else {
                 int[] values = {5, 10, 20, 30, 50};
                 searchMap = model.engine.generateMap(values[sizes.getSelectedIndex() - 1], seed);
                 start = searchMap.start;
                 goal = searchMap.goal;
-                tourItems = searchMap.items;
             }
-            if (!tourMode) {
-                for (String algo : PacManGame.PATH_ALGORITHMS) {
-                    raceCanvases.get(algo).setAlgorithmResult(algo,
-                            model.engine.measureSearch(algo, searchMap, start, goal), false);
-                }
-            } else {
-                for (String algo : PacManGame.TOUR_ALGORITHMS) {
-                    raceCanvases.get(algo).setAlgorithmResult(algo,
-                            model.engine.measureTour(algo, searchMap, start, goal, tourItems), true);
-                }
+            for (String algo : PacManGame.PATH_ALGORITHMS) {
+                raceCanvases.get(algo).setAlgorithmResult(algo,
+                        model.engine.measureSearch(algo, searchMap, start, goal));
             }
             prepareCompare();
         }
@@ -1254,17 +1173,9 @@ public final class PacManArcade extends JFrame {
             String leftAlgo = (String) leftAlgoCombo.getSelectedItem();
             String rightAlgo = (String) rightAlgoCombo.getSelectedItem();
             if (leftAlgo == null || rightAlgo == null) return;
-            if (tourMode) {
-                leftCanvas.setAlgorithmResult(leftAlgo, model.engine.measureTour(leftAlgo, searchMap, start, goal, tourItems), true);
-                rightCanvas.setAlgorithmResult(rightAlgo, model.engine.measureTour(rightAlgo, searchMap, start, goal, tourItems), true);
-            } else {
-                leftCanvas.setAlgorithmResult(leftAlgo, model.engine.measureSearch(leftAlgo, searchMap, start, goal), false);
-                rightCanvas.setAlgorithmResult(rightAlgo, model.engine.measureSearch(rightAlgo, searchMap, start, goal), false);
-            }
-            String modeNote = tourMode
-                    ? "Collect all " + tourItems.size() + " items then reach G. Solid = optimal tour."
-                    : "Same S and G. Click any card in Race All to inspect its explanation below.";
-            summary.setText(modeNote + " Single-run timings are illustrative; use Results for warmed-up 5-run averages.");
+            leftCanvas.setAlgorithmResult(leftAlgo, model.engine.measureSearch(leftAlgo, searchMap, start, goal));
+            rightCanvas.setAlgorithmResult(rightAlgo, model.engine.measureSearch(rightAlgo, searchMap, start, goal));
+            summary.setText("Same S and G. Click any card in Race All to inspect its explanation below. Use Results for warmed-up 5-run averages.");
             sync();
         }
 
@@ -1289,8 +1200,7 @@ public final class PacManArcade extends JFrame {
                 if (rightCanvas.result != null) max = Math.max(max, rightCanvas.result.visitedCells);
                 return max;
             }
-            String[] pool = tourMode ? PacManGame.TOUR_ALGORITHMS : PacManGame.PATH_ALGORITHMS;
-            for (String algo : pool) {
+            for (String algo : PacManGame.PATH_ALGORITHMS) {
                 PacManGame.SearchResult r = raceCanvases.get(algo).result;
                 if (r != null) max = Math.max(max, r.visitedCells);
             }
@@ -1314,17 +1224,11 @@ public final class PacManArcade extends JFrame {
                     explainRight.setText(formatInfoHtml(rightCanvas.algorithmName));
                 }
             } else {
-                String[] pool = tourMode ? PacManGame.TOUR_ALGORITHMS : PacManGame.PATH_ALGORITHMS;
-                for (String algo : pool) raceCanvases.get(algo).repaint();
+                for (String algo : PacManGame.PATH_ALGORITHMS) raceCanvases.get(algo).repaint();
                 explainLeft.setText(formatInfoHtml(focusedAlgorithm));
-                String legendHtml = tourMode
-                        ? "<html><div style='color:#9AA6C5'><b>Collect-All-Fruits Planners (Outside BFS &amp; A*):</b><br>"
-                        + "<span style='color:#FF535B'>Backtracking + B&amp;B</span> &amp; <span style='color:#C084FC'>Held-Karp DP</span> guarantee exact shortest tours; "
-                        + "<span style='color:#FF9F43'>Greedy NN</span> picks nearest fruit greedily.</div></html>"
-                        : "<html><div style='color:#9AA6C5'><b>Legend:</b> Cyan dot <b>S</b> = Start · Gold dot <b>G</b> = Goal · "
+                explainRight.setText("<html><div style='color:#9AA6C5'><b>Legend:</b> Cyan dot <b>S</b> = Start · Gold dot <b>G</b> = Goal · "
                         + "<span style='color:#4ADE80'>OPTIMAL</span> = shortest path · <span style='color:#FF9F43'>NON-OPTIMAL</span> = trade-off demo.<br>"
-                        + "Includes <b>BFS</b> &amp; <b>A*</b> plus 3 extra algorithms (<b>DFS</b>, <b>Greedy</b>, <b>Bi-BFS</b>).</div></html>";
-                explainRight.setText(legendHtml);
+                        + "Top row: <b>BFS</b> &amp; <b>A*</b> (suggested optimal baselines). Bottom row: <b>DFS</b> &amp; <b>Greedy</b> (easy contrasts).</div></html>");
             }
         }
 
@@ -1340,22 +1244,18 @@ public final class PacManArcade extends JFrame {
 
         final class SearchCanvas extends JPanel {
             String algorithmName;
-            boolean isTour;
-            final boolean fixedCompareSlot;
             PacManGame.SearchResult result;
 
-            SearchCanvas(String name, boolean fixedCompareSlot) {
+            SearchCanvas(String name) {
                 this.algorithmName = name;
-                this.fixedCompareSlot = fixedCompareSlot;
                 setBackground(SURFACE);
                 setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 getAccessibleContext().setAccessibleName(name + " search visualization");
             }
 
-            void setAlgorithmResult(String algo, PacManGame.SearchResult result, boolean isTour) {
+            void setAlgorithmResult(String algo, PacManGame.SearchResult result) {
                 this.algorithmName = algo;
                 this.result = result;
-                this.isTour = isTour;
                 getAccessibleContext().setAccessibleName(algo + " search visualization");
             }
 
@@ -1369,21 +1269,18 @@ public final class PacManArcade extends JFrame {
                 PacManGame.AlgorithmInfo info = PacManGame.info(algorithmName);
                 boolean focused = !compareMode && algorithmName.equals(focusedAlgorithm);
 
-                // Card frame
                 g.setColor(SURFACE);
                 g.fill(new RoundRectangle2D.Double(1, 1, w - 2, h - 2, 12, 12));
                 g.setColor(focused ? accent : BORDER);
                 g.setStroke(new BasicStroke(focused ? 1.8f : 1.0f));
                 g.draw(new RoundRectangle2D.Double(1, 1, w - 2, h - 2, 12, 12));
 
-                // Header row
                 g.setColor(accent);
                 g.fill(new Ellipse2D.Double(14, 15, 10, 10));
                 g.setColor(INK);
                 g.setFont(BOLD.deriveFont(16f));
                 g.drawString(algorithmName, 30, 26);
 
-                // Optimal badge
                 String badge = info.optimal ? "OPTIMAL" : "NON-OPTIMAL";
                 Color badgeColor = info.optimal ? MINT : AMBER;
                 g.setFont(SMALL_BOLD.deriveFont(10.5f));
@@ -1399,23 +1296,20 @@ public final class PacManArcade extends JFrame {
                     g.drawString(badge, bx + 7, 24);
                 }
 
-                // Subheader
                 int shown = Math.min(revealed, result.visitedCells);
                 g.setColor(MUTED);
                 g.setFont(SMALL);
                 String pathStr = result.found ? ("Path " + result.pathLength() + " moves") : "Unreachable";
                 g.drawString("Visited " + shown + " / " + result.visitedCells + "   ·   " + pathStr, 14, 46);
 
-                // Grid
-                double topPad = 56;
-                double botPad = 34;
+                double topPad = 54;
+                double botPad = 32;
                 double cell = Math.max(1.0, Math.min((w - 24.0) / searchMap.size, (h - topPad - botPad) / searchMap.size));
                 double ox = (w - cell * searchMap.size) / 2;
                 double oy = topPad + (h - topPad - botPad - cell * searchMap.size) / 2;
                 g.translate(ox, oy);
                 drawWalls(g, searchMap, cell, false);
 
-                // Wave-gradient visited shading
                 double inset = Math.min(0.9, cell * 0.08);
                 for (int i = 0; i < shown; i++) {
                     PacManGame.Position pos = result.expansionOrder.get(i);
@@ -1426,43 +1320,20 @@ public final class PacManArcade extends JFrame {
                             cell - inset * 2, cell - inset * 2));
                 }
 
-                // Collectible items in Tour mode
-                if (isTour) {
-                    for (PacManGame.Position item : tourItems) {
-                        double r = Math.max(2.0, cell * 0.25);
-                        g.setColor(AMBER);
-                        g.fill(new Ellipse2D.Double((item.col + 0.5) * cell - r, (item.row + 0.5) * cell - r, r * 2, r * 2));
-                    }
-                }
-
-                // Final path once all expansions revealed
                 if (revealed >= result.visitedCells && result.found) {
                     drawRoute(g, result.path, cell, withAlpha(GROUND, 210), 0.22f);
                     drawRoute(g, result.path, cell, YELLOW, 0.12f);
-                    if (isTour) {
-                        for (int idx = 0; idx < result.itemOrder.size(); idx++) {
-                            PacManGame.Position item = result.itemOrder.get(idx);
-                            if (cell >= 10) {
-                                g.setColor(GROUND);
-                                g.setFont(BOLD.deriveFont((float) Math.max(8, cell * 0.42)));
-                                centerText(g, Integer.toString(idx + 1), (item.col + 0.5) * cell, (item.row + 0.65) * cell);
-                            }
-                        }
-                    }
                 }
 
                 drawEndpoint(g, start, cell, CYAN, "S");
                 drawEndpoint(g, goal, cell, YELLOW, "G");
                 g.translate(-ox, -oy);
 
-                // Footer stats
                 g.setFont(SMALL.deriveFont(11.5f));
                 g.setColor(MUTED);
                 String memStr = result.allocatedBytes < 0 ? "N/A"
                         : String.format(Locale.US, "%.2f KiB", result.allocatedBytes / 1024.0);
-                String extra = isTour
-                        ? ("States " + result.searchStates)
-                        : ((w < 300 ? "F:" : "Frontier ") + result.peakFrontier);
+                String extra = (w < 300 ? "F:" : "Frontier ") + result.peakFrontier;
                 String footerText = String.format(Locale.US, "%.4f ms  ·  %s  ·  %s",
                         result.elapsedNanos / 1_000_000.0, memStr, extra);
                 g.drawString(footerText, 14, h - 12);
@@ -1474,16 +1345,14 @@ public final class PacManArcade extends JFrame {
     final class ResultsPage extends JPanel {
         final ResultTable tableModel = new ResultTable();
         final JTable table = new JTable(tableModel);
-        final MultiChart leftChart = new MultiChart(true, true);
-        final MultiChart rightChart = new MultiChart(false, true);
-        final PillToggle modeToggle = new PillToggle("Start → Goal (5)", "Collect Fruits → Goal (3)");
+        final MultiChart leftChart = new MultiChart(true);
+        final MultiChart rightChart = new MultiChart(false);
         final PillToggle chartMetricToggle = new PillToggle("Time & Memory", "Visited & Path");
         final ArcadeButton run = new ArcadeButton("Run performance tests", ButtonStyle.GOLD, this::runBenchmarks);
         final ArcadeButton export = new ArcadeButton("Export CSV + SVG", ButtonStyle.SECONDARY, this::exportResults);
-        final JLabel message = label("Run benchmarks to collect 200 real measurements across all 8 algorithms and 5 maze sizes.", MUTED, SMALL);
+        final JLabel message = label("Run benchmarks to collect 100 real measurements across 4 algorithms and 5 maze sizes.", MUTED, SMALL);
         final JProgressBar progress = new JProgressBar(0, 100);
         PacManGame.BenchmarkReport report;
-        boolean tourMode;
         boolean timeAndMemory = true;
         boolean busy;
 
@@ -1494,21 +1363,19 @@ public final class PacManArcade extends JFrame {
             JPanel header = cardPanel(new BorderLayout(0, 8), 10, 14);
             JPanel titleRow = panel(new BorderLayout(12, 0));
             titleRow.setOpaque(false);
-            titleRow.add(label("Eight algorithms. Five sizes. Measured comparisons.", INK, BOLD.deriveFont(20f)), BorderLayout.WEST);
+            titleRow.add(label("Four algorithms. Five sizes. Real measurements.", INK, BOLD.deriveFont(20f)), BorderLayout.WEST);
             titleRow.add(chartMetricToggle, BorderLayout.EAST);
             header.add(titleRow, BorderLayout.NORTH);
 
             JPanel actions = panel(new FlowLayout(FlowLayout.LEFT, 8, 0));
             actions.setOpaque(false);
-            modeToggle.onSelect(idx -> switchMode(idx == 1));
             chartMetricToggle.onSelect(idx -> switchChartMetric(idx == 0));
-            actions.add(modeToggle);
             run.setPreferredSize(new Dimension(190, 36));
             actions.add(run);
             export.setPreferredSize(new Dimension(150, 36));
             export.setEnabled(false);
             actions.add(export);
-            progress.setPreferredSize(new Dimension(150, 22));
+            progress.setPreferredSize(new Dimension(160, 22));
             progress.setForeground(YELLOW);
             progress.setBackground(SURFACE_ALT);
             progress.setBorder(BorderFactory.createLineBorder(BORDER, 1));
@@ -1551,8 +1418,8 @@ public final class PacManArcade extends JFrame {
             add(data, BorderLayout.CENTER);
 
             JPanel notes = panel(new GridLayout(2, 1, 0, 4));
-            notes.add(label("5 measured runs per algorithm & size (200 trials total) · Warmed-up JVM · Same seeded map per size · Rotating order", MUTED, SMALL));
-            notes.add(label("Solid line = guaranteed optimal · Dashed = non-optimal trade-off · Memory = JVM thread heap allocation (1 KiB = 1024 bytes).", MUTED, SMALL));
+            notes.add(label("5 measured runs per algorithm & size (100 trials total) · Warmed-up JVM · Same seeded map per size · Rotating order", MUTED, SMALL));
+            notes.add(label("Solid line = guaranteed optimal (BFS, A*) · Dashed = non-optimal contrast (DFS, Greedy) · Memory = JVM thread heap allocation.", MUTED, SMALL));
             add(notes, BorderLayout.SOUTH);
         }
 
@@ -1594,14 +1461,6 @@ public final class PacManArcade extends JFrame {
             }
         }
 
-        void switchMode(boolean tour) {
-            this.tourMode = tour;
-            modeToggle.setSelectedIndex(tour ? 1 : 0);
-            tableModel.setTourMode(tour);
-            applyTableRenderers();
-            refreshDataView();
-        }
-
         void switchChartMetric(boolean timeAndMemory) {
             this.timeAndMemory = timeAndMemory;
             chartMetricToggle.setSelectedIndex(timeAndMemory ? 0 : 1);
@@ -1610,13 +1469,11 @@ public final class PacManArcade extends JFrame {
 
         private void refreshDataView() {
             List<PacManGame.BenchmarkRow> activeRows = report == null
-                    ? java.util.Collections.emptyList()
-                    : (tourMode ? report.tourRows : report.rows);
-            String[] activeAlgos = tourMode ? PacManGame.TOUR_ALGORITHMS : PacManGame.PATH_ALGORITHMS;
+                    ? java.util.Collections.emptyList() : report.rows;
             tableModel.rows = activeRows;
             tableModel.fireTableDataChanged();
-            leftChart.configure(timeAndMemory ? MultiChart.Kind.TIME : MultiChart.Kind.VISITED, activeAlgos, activeRows);
-            rightChart.configure(timeAndMemory ? MultiChart.Kind.MEMORY : MultiChart.Kind.PATH, activeAlgos, activeRows);
+            leftChart.configure(timeAndMemory ? MultiChart.Kind.TIME : MultiChart.Kind.VISITED, PacManGame.PATH_ALGORITHMS, activeRows);
+            rightChart.configure(timeAndMemory ? MultiChart.Kind.MEMORY : MultiChart.Kind.PATH, PacManGame.PATH_ALGORITHMS, activeRows);
         }
 
         void runBenchmarks() {
@@ -1626,7 +1483,7 @@ public final class PacManArcade extends JFrame {
             export.setEnabled(false);
             progress.setVisible(true);
             progress.setValue(0);
-            message.setText("Warming up the JVM, then measuring 200 searches across 8 algorithms and 5 sizes…");
+            message.setText("Warming up the JVM, then measuring 100 searches across 4 algorithms and 5 sizes…");
             SwingWorker<PacManGame.BenchmarkReport, Void> worker = new SwingWorker<>() {
                 @Override protected PacManGame.BenchmarkReport doInBackground() {
                     return new PacManGame().benchmark(this::setProgress);
@@ -1636,8 +1493,7 @@ public final class PacManArcade extends JFrame {
                         report = get();
                         refreshDataView();
                         message.setText("Complete: " + report.trialCount()
-                                + " measured runs (" + report.rows.size() + " path rows, "
-                                + report.tourRows.size() + " tour rows).");
+                                + " measured runs (" + report.rows.size() + " five-run average rows).");
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
                         message.setText("Tests interrupted. You can run them again.");
@@ -1688,21 +1544,12 @@ public final class PacManArcade extends JFrame {
     }
 
     static final class ResultTable extends AbstractTableModel {
-        private static final String[] PATH_COLS = {"Size", "Algorithm", "Optimal", "Avg time (ms)", "Allocated (KiB)", "Visited", "Frontier", "Path (moves)"};
-        private static final String[] TOUR_COLS = {"Size", "Algorithm", "Optimal", "Avg time (ms)", "Allocated (KiB)", "Visited", "States", "Path (moves)"};
-        boolean tourMode;
+        private static final String[] COLS = {"Size", "Algorithm", "Optimal", "Avg time (ms)", "Allocated (KiB)", "Visited", "Frontier", "Path (moves)"};
         List<PacManGame.BenchmarkRow> rows = java.util.Collections.emptyList();
 
-        void setTourMode(boolean tourMode) {
-            if (this.tourMode != tourMode) {
-                this.tourMode = tourMode;
-                fireTableStructureChanged();
-            }
-        }
-
         @Override public int getRowCount() { return rows.size(); }
-        @Override public int getColumnCount() { return PATH_COLS.length; }
-        @Override public String getColumnName(int column) { return (tourMode ? TOUR_COLS : PATH_COLS)[column]; }
+        @Override public int getColumnCount() { return COLS.length; }
+        @Override public String getColumnName(int column) { return COLS[column]; }
         @Override public Object getValueAt(int row, int column) {
             PacManGame.BenchmarkRow value = rows.get(row);
             switch (column) {
@@ -1712,7 +1559,7 @@ public final class PacManArcade extends JFrame {
                 case 3: return String.format(Locale.US, "%.6f", value.averageTimeMs);
                 case 4: return Double.isNaN(value.averageMemoryKb) ? "N/A" : String.format(Locale.US, "%.3f", value.averageMemoryKb);
                 case 5: return String.format(Locale.US, "%.0f", value.averageVisited);
-                case 6: return String.format(Locale.US, "%.0f", value.extraValue());
+                case 6: return String.format(Locale.US, "%.0f", value.averagePeakFrontier);
                 default: return value.pathLength;
             }
         }
@@ -1724,7 +1571,7 @@ public final class PacManArcade extends JFrame {
         String[] algorithms = PacManGame.PATH_ALGORITHMS;
         List<PacManGame.BenchmarkRow> rows = java.util.Collections.emptyList();
 
-        MultiChart(boolean time, boolean initial) {
+        MultiChart(boolean time) {
             this.kind = time ? Kind.TIME : Kind.MEMORY;
             setBackground(SURFACE);
             getAccessibleContext().setAccessibleName("Benchmark comparison graph");
@@ -1893,24 +1740,20 @@ public final class PacManArcade extends JFrame {
 
             JPanel intro = cardPanel(new BorderLayout(0, 6), 12, 16);
             intro.setAlignmentX(0);
-            intro.add(label("Algorithm Selection, Complexity & Game Architecture", INK, BOLD.deriveFont(20f)), BorderLayout.NORTH);
-            intro.add(wrapText("This remake implements the two suggested baselines (BFS and A* Search) plus six additional algorithms outside BFS & A*:\n"
-                    + "• Point-to-point: DFS, Greedy Best-First, Bidirectional BFS   •   Collect-all-items: Backtracking + B&B, Held-Karp DP, Greedy NN.", MUTED, BODY), BorderLayout.CENTER);
-            intro.setMaximumSize(new Dimension(Integer.MAX_VALUE, 124));
+            intro.add(label("Algorithm Selection: 2×2 Comparison Matrix", INK, BOLD.deriveFont(20f)), BorderLayout.NORTH);
+            intro.add(wrapText("Easy-to-present 2×2 design pairing the two suggested baselines (BFS & A*) with two simple contrasting algorithms (DFS & Greedy):\n"
+                    + "• Optimal Baselines: BFS (uninformed queue) & A* Search (f = g + h)   •   Fast/Simple Contrasts: DFS (stack) & Greedy (h only).", MUTED, BODY), BorderLayout.CENTER);
+            intro.setMaximumSize(new Dimension(Integer.MAX_VALUE, 118));
             content.add(intro);
             gap(content, 12);
 
-            // Summary table
-            List<String> allAlgos = new ArrayList<>();
-            allAlgos.addAll(Arrays.asList(PacManGame.PATH_ALGORITHMS));
-            allAlgos.addAll(Arrays.asList(PacManGame.TOUR_ALGORITHMS));
-            String[] cols = {"Algorithm", "Category", "Paradigm", "Data Structure", "Worst-Case Time", "Auxiliary Space", "Optimal"};
-            Object[][] data = new Object[allAlgos.size()][cols.length];
-            for (int i = 0; i < allAlgos.size(); i++) {
-                String a = allAlgos.get(i);
+            String[] cols = {"Algorithm", "Role", "Paradigm", "Data Structure", "Worst-Case Time", "Auxiliary Space", "Optimal"};
+            Object[][] data = new Object[PacManGame.PATH_ALGORITHMS.length][cols.length];
+            for (int i = 0; i < PacManGame.PATH_ALGORITHMS.length; i++) {
+                String a = PacManGame.PATH_ALGORITHMS[i];
                 PacManGame.AlgorithmInfo inf = PacManGame.info(a);
                 data[i][0] = inf.name;
-                data[i][1] = PacManGame.isTourAlgorithm(a) ? "Collect Fruits" : "Start → Goal";
+                data[i][1] = i < 2 ? "Suggested Baseline" : "Added Contrast";
                 data[i][2] = inf.paradigm;
                 data[i][3] = inf.structure;
                 data[i][4] = inf.time;
@@ -1920,7 +1763,7 @@ public final class PacManArcade extends JFrame {
             JTable summaryTable = new JTable(data, cols) {
                 @Override public boolean isCellEditable(int r, int c) { return false; }
             };
-            summaryTable.setRowHeight(26);
+            summaryTable.setRowHeight(28);
             summaryTable.setFont(SMALL);
             summaryTable.getTableHeader().setFont(SMALL_BOLD);
             summaryTable.getTableHeader().setReorderingAllowed(false);
@@ -1929,37 +1772,32 @@ public final class PacManArcade extends JFrame {
             summaryTable.setGridColor(BORDER);
             summaryTable.setShowVerticalLines(false);
             summaryTable.setShowHorizontalLines(true);
-            int[] colWidths = {95, 95, 200, 175, 130, 135, 62};
+            int[] colWidths = {85, 130, 185, 200, 125, 105, 65};
             for (int c = 0; c < colWidths.length; c++) {
                 summaryTable.getColumnModel().getColumn(c).setPreferredWidth(colWidths[c]);
             }
             JPanel tableCard = cardPanel(new BorderLayout(0, 8), 12, 16);
-            tableCard.add(label("Big-O Complexity Overview (V = N² grid cells, E ≤ 4V edges, K = collectible fruits)", INK, BOLD), BorderLayout.NORTH);
+            tableCard.add(label("Big-O Complexity Overview (V = N² grid cells, E ≤ 4V edges)", INK, BOLD), BorderLayout.NORTH);
             JPanel tableHolder = new JPanel(new BorderLayout());
             tableHolder.setBackground(SURFACE);
             tableHolder.add(summaryTable.getTableHeader(), BorderLayout.NORTH);
             tableHolder.add(summaryTable, BorderLayout.CENTER);
             tableCard.add(tableHolder, BorderLayout.CENTER);
             tableCard.setAlignmentX(0);
-            tableCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 282));
+            tableCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 186));
             content.add(tableCard);
             gap(content, 12);
 
-            // 2-column explanation cards
-            JPanel cardsGrid = panel(new GridLayout(4, 2, 12, 12));
+            JPanel cardsGrid = panel(new GridLayout(2, 2, 12, 12));
             cardsGrid.setAlignmentX(0);
             String[] usage = {
                 "Play (Blinky AI), Selectable Hint, Algorithms & Results",
                 "Play (Pinky AI), Default Hint, Autopilot, Algorithms & Results",
-                "Algorithms & Results (stack trade-off), Selectable Hint",
-                "Play (Clyde AI), Selectable Hint, Algorithms & Results",
                 "Play (Inky AI), Selectable Hint, Algorithms & Results",
-                "Algorithms (Collect Fruits mode) & Results",
-                "Algorithms (Collect Fruits mode) & Results",
-                "Algorithms (Collect Fruits mode) & Results"
+                "Play (Clyde AI), Selectable Hint, Algorithms & Results"
             };
-            for (int i = 0; i < allAlgos.size(); i++) {
-                String algo = allAlgos.get(i);
+            for (int i = 0; i < PacManGame.PATH_ALGORITHMS.length; i++) {
+                String algo = PacManGame.PATH_ALGORITHMS[i];
                 PacManGame.AlgorithmInfo inf = PacManGame.info(algo);
                 Color algoColor = colorFor(algo);
                 JPanel card = cardPanel(new BorderLayout(0, 6), 10, 14);
@@ -1987,14 +1825,14 @@ public final class PacManArcade extends JFrame {
 
             JPanel defense = cardPanel(new BorderLayout(0, 6), 12, 16);
             defense.setAlignmentX(0);
-            defense.add(label("Defense & Measurement Notes", YELLOW, BOLD), BorderLayout.NORTH);
+            defense.add(label("Input-Size Scaling & Presentation Defense Notes", YELLOW, BOLD), BorderLayout.NORTH);
             defense.add(wrapText(
-                    "• Why BFS and A* agree on shortest path: Every grid step costs 1, and Manhattan distance |dr| + |dc| is admissible and consistent.\n"
-                    + "• Why fewer visited cells does not guarantee lower time: A* maintains a PriorityQueue (O(log V) per push/pop), whereas BFS uses a constant-time ArrayDeque.\n"
-                    + "• Memory measurement: Uses JVM ThreadMXBean.getCurrentThreadAllocatedBytes() to measure heap bytes allocated during search, not peak live heap.\n"
-                    + "• OOP architecture: Rules live in ArcadeModel, mazes in ArcadeMaps, sound synthesis in ArcadeSound, shared engines in PacManGame, and Java2D rendering in PacManArcade.",
+                    "• How input size N affects time & memory: Going from 5×5 (25 cells) to 50×50 (2,500 cells) increases cells by 100×, driving quadratic O(N²) memory and time growth.\n"
+                    + "• Why BFS and A* guarantee shortest paths: Every move costs 1, and Manhattan distance |dr| + |dc| never overestimates remaining steps.\n"
+                    + "• Why fewer visited cells can still take slightly more ms: A* uses an O(log V) PriorityQueue per step, while BFS & DFS use O(1) ArrayDeque operations.\n"
+                    + "• Memory measurement: Uses JVM ThreadMXBean.getCurrentThreadAllocatedBytes() to measure heap bytes allocated during search (1 KiB = 1024 bytes).",
                     MUTED, SMALL), BorderLayout.CENTER);
-            defense.setMaximumSize(new Dimension(Integer.MAX_VALUE, 130));
+            defense.setMaximumSize(new Dimension(Integer.MAX_VALUE, 134));
             content.add(defense);
 
             JScrollPane scroll = new JScrollPane(content);
